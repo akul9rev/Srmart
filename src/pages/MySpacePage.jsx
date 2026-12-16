@@ -1765,6 +1765,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                               )}
                             </div>
 
+                            {item.status === 'pending_review' && (
+                              <span className="text-xs text-amber-300">Private · awaiting review</span>
+                            )}
                             <h3
                               className={`font-medium text-base sm:text-lg text-white truncate max-w-full cursor-pointer ${isItemSold ? 'group-hover:text-amber-400' : 'group-hover:text-[#70D100]'
                                 } transition-colors`}
@@ -1788,7 +1791,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         >
                           {!(isItemSold && isItemPastGrace) && (
                             <>
-                              {!isItemSold && (() => {
+                              {item.status === 'available' && (() => {
                                 const activeBoost = getActiveBoostInfo(item, liveClock);
                                 return (
                                   <button
@@ -1809,6 +1812,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                 );
                               })()}
 
+                              {item.status !== 'pending_review' && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1821,6 +1825,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                               >
                                 {isItemSold ? 'Re-List' : 'Mark as Sold'}
                               </button>
+                              )}
 
                               <button
                                 onClick={(e) => {

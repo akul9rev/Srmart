@@ -103,20 +103,15 @@ function ProductCardComponent({
   const isUnavailable = product?.status === 'deleted' || product?.status === 'hidden' || product?.status === 'unavailable' || Boolean(product?.isDeleted);
   const isInactive = isSold || isUnavailable;
 
+  const listingHref = !previewOnly && !isUnavailable && (product.slug || product.id)
+    ? `/product/${encodeURIComponent(product.slug || product.id)}` : null;
+
   const handleClick = (e) => {
-    if (previewOnly) {
-      if (e && typeof e.preventDefault === 'function') e.preventDefault();
-      return;
-    }
-    // Prevent double-click / ghost-tap click-through from a previous route's button
-    if (e && Date.now() - mountedAtRef.current < 350) {
-      e.preventDefault();
-      return;
-    }
-    if (isUnavailable) {
-      return;
-    }
-    if (!product.slug && !product.id) return;
+    if (!listingHref || e?.defaultPrevented || e?.metaKey || e?.ctrlKey || e?.shiftKey || e?.altKey || (e?.button ?? 0) !== 0) return;
+    if (e?.currentTarget !== e?.target && e?.target?.closest?.('button, a') && e.currentTarget.tagName !== 'A') return;
+    e?.preventDefault();
+    // Ignore pointer click-through immediately after a route transition.
+    if (e?.detail > 0 && Date.now() - mountedAtRef.current < 350) return;
     try {
       const currentY = String(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0);
       const pathname = window.location.pathname || '/';
@@ -136,9 +131,9 @@ function ProductCardComponent({
       sessionStorage.setItem('srmart_returning_from_product', 'true');
     } catch (e) { }
     if (typeof onNavigateRef.current === 'function') {
-      onNavigateRef.current(`/product/${product.slug || product.id}`);
+      onNavigateRef.current(listingHref);
     } else {
-      window.history.pushState({}, '', `/product/${product.slug || product.id}`);
+      window.history.pushState({}, '', listingHref);
       window.dispatchEvent(new Event('popstate'));
     }
   };
@@ -451,7 +446,11 @@ function ProductCardComponent({
           <h3
             className={`font-medium ${previewOnly ? 'text-base leading-snug line-clamp-1' : 'text-[16px] sm:text-[18px] md:text-[22px] leading-snug truncate md:line-clamp-2 md:whitespace-normal'} ${showAnySpotlight ? 'animate-spotlight-title' : 'text-white group-hover:text-[#70D100]'} transition-colors`}
           >
-            {product.title}
+            {listingHref ? (
+              <a href={listingHref} onClick={handleClick} className="focus-visible:outline focus-visible:outline-[#70D100]">
+                {product.title}
+              </a>
+            ) : product.title}
           </h3>
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
             <span className={`font-unica ${previewOnly ? 'text-2xl' : 'text-lg md:text-3xl'} text-[#70D100] tracking-wide font-normal flex-shrink-0`}>
@@ -626,15 +625,6 @@ function ProductCardComponent({
 
   return (
     <div
-      role="link"
-      tabIndex={0}
-      aria-label={`View ${product.title || 'item'}, price ₹${safePrice.toLocaleString('en-IN')}`}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => {
         clearTimeout(prefetchTimerRef.current);

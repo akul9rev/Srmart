@@ -956,16 +956,18 @@ export const authService = {
       throw new Error('Your account has been suspended for violating community guidelines. Please contact campus support.');
     }
 
-    // Check strict per-email hourly limit (max 3 per email per hour across all devices)
-    let status = await fetchServerRateLimit(cleanEmail, 'recovery');
-    if (status.isLimited || status.count >= 3) {
-      const waitTime = status.formattedTimeLeft || `${status.minutesLeft || 60}m`;
-      throw new Error(`Hourly limit reached: 3 password reset links have already been sent to ${cleanEmail} in the last hour. Please check your Spam / Junk folder or try again in ${waitTime}.`);
+    // Reserve the slot transactionally before asking the provider to send.
+    const { data: reservation, error: reservationError } = await supabase.rpc('record_email_rate_limit', {
+      p_email: cleanEmail,
+      p_type: 'recovery',
+    });
+    if (reservationError || typeof reservation?.allowed !== 'boolean') {
+      throw new Error('Password recovery is temporarily unavailable. Please try again.');
     }
-
-    const countBefore = status?.count || 0;
-
-
+    applyServerRateLimitToLocal(cleanEmail, 'recovery', reservation);
+    if (!reservation.allowed) {
+      throw new Error(reservation.message || 'Recovery email limit reached. Please try again later.');
+    }
 
     // Determine redirect origin: prioritize current domain, defaulting to live production domain
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -1000,9 +1002,6 @@ export const authService = {
 
       // Security: never disclose whether an email address exists or not
       if (msg.includes('User not found') || msg.includes('user_not_found')) {
-        try {
-          await recordServerRateLimit(cleanEmail, 'recovery');
-        } catch (e) { }
         return {
           success: true,
           message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
@@ -1012,25 +1011,10 @@ export const authService = {
       throw new Error(formatAuthError(error));
     }
 
-    let recordResult = null;
-    const statusAfter = await fetchServerRateLimit(cleanEmail, 'recovery');
-    if (statusAfter && typeof statusAfter.count === 'number' && statusAfter.count > countBefore) {
-      // Database trigger on auth.users already recorded this attempt on the server
-      recordResult = statusAfter;
-    } else {
-      try {
-        recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-      } catch (e) {
-        try {
-          recordResult = await recordServerRateLimit(cleanEmail, 'recovery');
-        } catch (err2) { }
-      }
-    }
-
     return {
       success: true,
       message: 'If an account exists with this email, a password recovery link has been sent to your inbox.',
-      rateLimit: recordResult,
+      rateLimit: reservation,
     };
   },
 

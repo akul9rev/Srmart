@@ -42,6 +42,13 @@ export async function onRequestGet(context) {
     spotlight_ext: { available: true, cap: null, taken: 0, remaining: null, nextAvailableAt: null, reason: null },
   };
 
+  if (env.ENABLE_PAID_BOOSTS !== 'true') {
+    const plans = Object.fromEntries(Object.entries(defaultPlans).map(([id, plan]) =>
+      [id, { ...plan, available: false, reason: 'Paid boosts are currently unavailable.' }]
+    ));
+    return jsonResponse({ ok: true, measured: false, category: category || null, plans });
+  }
+
   if (!serviceRoleKey) {
     return jsonResponse({ ok: true, measured: false, category: category || null, plans: defaultPlans });
   }

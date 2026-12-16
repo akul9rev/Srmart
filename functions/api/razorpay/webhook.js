@@ -46,6 +46,15 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   }
 }
 
+async function evictBoostCaches(request, listingId, slug) {
+  try {
+    const origin = new URL(request.url).origin;
+    const paths = ['/api/feed-pulse', ...[listingId, slug].filter(Boolean)
+      .map(key => `/api/listing/${encodeURIComponent(String(key).toLowerCase())}`)];
+    await Promise.allSettled(paths.map(path => caches.default.delete(new Request(origin + path))));
+  } catch {}
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -77,59 +86,47 @@ export async function onRequest(context) {
     return new Response('Invalid JSON', { status: 400 });
   }
 
-  if (event?.event === 'refund.created' || event?.event === 'refund.processed') {
-    const refundEntity = event?.payload?.refund?.entity;
-    const refundedPayId = String(refundEntity?.payment_id || event?.payload?.payment?.entity?.id || '').trim();
-    const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
-    if (refundedPayId) {
-      try {
-        const orderRes = await fetchWithTimeout(
-          `${supabaseHost}/rest/v1/boost_orders?razorpay_payment_id=eq.${encodeURIComponent(refundedPayId)}&select=id,listing_id,plan_id,status&limit=1`,
-          { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
-        );
-        const orderRows = orderRes.ok ? await orderRes.json().catch(() => []) : [];
-        const refundedOrder = Array.isArray(orderRows) ? orderRows[0] : null;
-        if (refundedOrder && refundedOrder.status !== 'refunded') {
-          await fetchWithTimeout(
-            `${supabaseHost}/rest/v1/boost_orders?id=eq.${refundedOrder.id}`,
-            {
-              method: 'PATCH',
-              headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ status: 'refunded' }),
-            }
-          ).catch(() => {});
-          if (UUID_REGEX.test(String(refundedOrder.listing_id || ''))) {
-            const otherPaidRes = await fetchWithTimeout(
-              `${supabaseHost}/rest/v1/boost_orders?listing_id=eq.${refundedOrder.listing_id}&status=eq.paid&id=neq.${refundedOrder.id}&select=id&limit=1`,
-              { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
-            ).catch(() => null);
-            const otherPaidRows = otherPaidRes?.ok ? await otherPaidRes.json().catch(() => []) : [];
-            if (!Array.isArray(otherPaidRows) || otherPaidRows.length === 0) {
-              await fetchWithTimeout(
-                `${supabaseHost}/rest/v1/listings?id=eq.${refundedOrder.listing_id}&boost_tier=eq.${encodeURIComponent(refundedOrder.plan_id)}`,
-                {
-                  method: 'PATCH',
-                  headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ boosted_until: null, boost_tier: null, updated_at: new Date().toISOString() }),
-                }
-              ).catch(() => {});
-            }
-            try {
-              const origin = new URL(request.url).origin;
-              const evict = Promise.allSettled([
-                caches.default.delete(new Request(`${origin}/api/feed-pulse`, { method: 'GET' })),
-                caches.default.delete(new Request(`${origin}/api/listing/${encodeURIComponent(String(refundedOrder.listing_id).toLowerCase())}`, { method: 'GET' })),
-              ]);
-              if (typeof context.waitUntil === 'function') context.waitUntil(evict);
-            } catch {}
-          }
-        }
-      } catch {}
+  if (event?.event === 'refund.processed') {
+    const paymentId = String(event?.payload?.refund?.entity?.payment_id || '').trim();
+    const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
+    if (!paymentId) return new Response('Missing refund payment', { status: 400 });
+    if (!keyId || !keySecret) return new Response('Refund verification not configured', { status: 503 });
+
+    const host = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
+    try {
+      const paymentRes = await fetchWithTimeout(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+        headers: { Authorization: `Basic ${btoa(`${keyId}:${keySecret}`)}` },
+      });
+      if (!paymentRes.ok) return new Response('Refund verification unavailable', { status: 502 });
+      const payment = await paymentRes.json();
+      if (payment.id !== paymentId || !payment.order_id || !(Number(payment.amount) > 0)) {
+        return new Response('Invalid payment response', { status: 502 });
+      }
+      if (!Number.isFinite(Number(payment.amount_refunded))) {
+        return new Response('Invalid refund amount', { status: 502 });
+      }
+      if (Number(payment.amount_refunded) < Number(payment.amount)) {
+        return Response.json({ received: true, partialRefund: true });
+      }
+      const refundRes = await fetchWithTimeout(`${host}/rest/v1/rpc/refund_listing_boost_atomically`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_order_id: payment.order_id, p_payment_id: paymentId }),
+      });
+      const result = await refundRes.json().catch(() => null);
+      if (!refundRes.ok || !result?.ok) return new Response('Refund reconciliation unavailable', { status: 503 });
+      if (result.listing_id) {
+        context.waitUntil?.(evictBoostCaches(request, result.listing_id, result.slug));
+      }
+      return Response.json({ received: true, refunded: Boolean(result.refunded) });
+    } catch {
+      return new Response('Refund reconciliation failed', { status: 502 });
     }
-    return new Response(JSON.stringify({ received: true, refunded: true }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
   }
 
   if (event?.event !== 'payment.captured' && event?.event !== 'order.paid') {
@@ -164,11 +161,8 @@ export async function onRequest(context) {
   const paidCurrency = String(paymentEntity?.currency || orderEntity?.currency || '').toUpperCase();
   const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? 0);
 
-  if (event?.event === 'payment.captured' && String(paymentEntity?.status || '').toLowerCase() !== 'captured') {
-    return new Response(JSON.stringify({ received: true, skipped: 'Payment not captured' }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  if (!paymentId || String(paymentEntity?.status || '').toLowerCase() !== 'captured') {
+    return new Response('Captured payment information is unavailable', { status: 503 });
   }
   if (paidCurrency !== 'INR') {
     return new Response(JSON.stringify({ received: true, skipped: 'Invalid currency' }), {
@@ -195,16 +189,13 @@ export async function onRequest(context) {
     const orderRows = await orderLookupRes.json().catch(() => []);
     const order = Array.isArray(orderRows) ? orderRows[0] : null;
     if (!order) {
-      return new Response(JSON.stringify({ received: true, skipped: 'Order not found' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response('Order record is not available yet', { status: 503 });
     }
     if (
       String(order.user_id).toLowerCase() !== userId.toLowerCase() ||
       String(order.listing_id).toLowerCase() !== listingId.toLowerCase() ||
       String(order.plan_id).toLowerCase() !== planId ||
-      paidAmount < Number(order.amount_paise)
+      paidAmount !== Number(order.amount_paise)
     ) {
       return new Response(JSON.stringify({ received: true, skipped: 'Order mismatch' }), {
         status: 200,
@@ -212,7 +203,7 @@ export async function onRequest(context) {
       });
     }
 
-    // Prefer atomic Postgres RPC (blocks post-expiry webhook replay and concurrent stacking with verify-payment)
+    // The database commits the order and listing together.
     const rpcRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/activate_listing_boost_atomically`, {
       method: 'POST',
       headers: {
@@ -232,134 +223,16 @@ export async function onRequest(context) {
     if (rpcRes.ok) {
       const rpcOut = await rpcRes.json().catch(() => null);
       if (rpcOut?.ok) {
-        try {
-          const origin = new URL(request.url).origin;
-          const cache = caches.default;
-          const keys = [
-            `${origin}/api/feed-pulse`,
-            ...[order.listing_id, rpcOut?.slug].filter(Boolean).map((k) => `${origin}/api/listing/${encodeURIComponent(String(k).toLowerCase())}`),
-          ];
-          context.waitUntil?.(Promise.allSettled(keys.map((k) => cache.delete(new Request(k, { method: 'GET' })))));
-        } catch {}
+        context.waitUntil?.(evictBoostCaches(request, order.listing_id, rpcOut.slug));
         return new Response(JSON.stringify({ received: true, activated: !rpcOut.already_verified, alreadyProcessed: Boolean(rpcOut.already_verified) }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ received: true, skipped: rpcOut?.error || 'Rejected' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    } else {
-      const rpcErr = await rpcRes.json().catch(() => null);
-      const isMissingRpc = rpcRes.status === 404 || rpcErr?.code === 'PGRST202';
-      if (!isMissingRpc) {
-        return new Response('Boost activation upstream error', { status: 500 });
-      }
+      if (rpcOut?.refunded) return Response.json({ received: true, refunded: true });
+      return new Response('Captured payment requires boost reconciliation', { status: 503 });
     }
-
-    const nowMs = Date.now();
-    if (order.status === 'paid') {
-      return new Response(JSON.stringify({ received: true, alreadyProcessed: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    let baseBoostMs = nowMs;
-    const existingRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&select=status,boost_tier,boosted_until&limit=1`,
-      { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
-    );
-    if (!existingRes.ok) {
-      return new Response('Failed to query listing', { status: 500 });
-    }
-    const existingRows = await existingRes.json().catch(() => []);
-    const cur = existingRows?.[0];
-    if (!cur || cur.status !== 'available') {
-      return new Response(JSON.stringify({ received: true, skipped: 'Listing unavailable' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    const curTier = String(cur.boost_tier || '').toLowerCase();
-    const isSpotlightFamily = (id) => id === 'spotlight' || id === 'spotlight_ext';
-    const isSamePlanFamily = curTier === order.plan_id || (isSpotlightFamily(curTier) && isSpotlightFamily(order.plan_id));
-    if (isSamePlanFamily && cur.boosted_until) {
-      const curUntilMs = new Date(cur.boosted_until).getTime();
-      if (Number.isFinite(curUntilMs) && curUntilMs > nowMs) {
-        baseBoostMs = Math.min(curUntilMs, nowMs + 23 * 24 * 60 * 60 * 1000);
-      }
-    }
-    const boostedUntilIso = new Date(baseBoostMs + durationHours * 60 * 60 * 1000).toISOString();
-
-    const orderPatchRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/boost_orders?id=eq.${order.id}&status=eq.pending`,
-      {
-        method: 'PATCH',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation',
-        },
-        body: JSON.stringify({
-          razorpay_payment_id: paymentId || null,
-          status: 'paid',
-          paid_at: new Date(nowMs).toISOString(),
-        }),
-      }
-    );
-    if (!orderPatchRes.ok) {
-      return new Response('Failed to update order', { status: 500 });
-    }
-    const patchedOrders = await orderPatchRes.json().catch(() => []);
-    if (!Array.isArray(patchedOrders) || patchedOrders.length === 0) {
-      return new Response(JSON.stringify({ received: true, alreadyProcessed: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const listingPatchRes = await fetchWithTimeout(
-      `${supabaseHost}/rest/v1/listings?id=eq.${order.listing_id}&seller_id=eq.${order.user_id}&status=eq.available&select=id,slug`,
-      {
-        method: 'PATCH',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation',
-        },
-        body: JSON.stringify({
-          boosted_until: boostedUntilIso,
-          boost_tier: order.plan_id,
-          updated_at: new Date(nowMs).toISOString(),
-        }),
-      }
-    );
-    if (!listingPatchRes.ok) {
-      return new Response('Failed to activate boost', { status: 500 });
-    }
-    const updatedRows = await listingPatchRes.json().catch(() => []);
-    try {
-      const origin = new URL(request.url).origin;
-      const cache = caches.default;
-      const keys = [
-        `${origin}/api/feed-pulse`,
-        ...[order.listing_id, updatedRows?.[0]?.slug].filter(Boolean).map((k) => `${origin}/api/listing/${encodeURIComponent(String(k).toLowerCase())}`),
-      ];
-      context.waitUntil?.(
-        Promise.allSettled(
-          keys.map((k) => cache.delete(new Request(k, { method: 'GET' })))
-        )
-      );
-    } catch {}
-
-    return new Response(JSON.stringify({ received: true, activated: true }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response('Atomic boost activation unavailable', { status: 503 });
   } catch (err) {
     const isTimeout = err?.name === 'AbortError';
     return new Response(isTimeout ? 'Webhook upstream timeout' : 'Webhook processing failed', { status: isTimeout ? 504 : 500 });

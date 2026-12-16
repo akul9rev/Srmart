@@ -487,6 +487,21 @@ export function MarketplaceProvider({ children }) {
     return () => window.removeEventListener('srmart_listing_status_sync', handleListingStatusSync);
   }, []);
 
+  const removeUnavailableListing = useCallback((slug, id) => {
+    const keys = new Set([slug, id].filter(Boolean).map(value => String(value).toLowerCase()));
+    const keep = item => item && ![item.id, item.slug].some(value => keys.has(String(value).toLowerCase()));
+    setProducts(prev => {
+      const next = prev.filter(keep);
+      saveProductsToLocalStorage(next);
+      return next;
+    });
+    setSessionFeedProducts(prev => prev.filter(keep));
+    for (const key of keys) listingService.invalidateListingCache(key);
+    window.dispatchEvent(new CustomEvent('srmart_listing_sync', {
+      detail: { action: 'UNAVAILABLE', identifiers: [...keys] },
+    }));
+  }, []);
+
   // Synchronize in-place updates (status: 'sold', price, edits, deletions) from products to sessionFeedProducts
   // without altering order or adding newly created items to the session feed.
   useEffect(() => {
@@ -4374,9 +4389,9 @@ export function MarketplaceProvider({ children }) {
 
       const scheduleNext = () => {
         if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
-        // A bounded lightweight delta query repairs missed events every 5s while
+        // A bounded lightweight delta query repairs missed events every 10s while
         // visible, or every 2.5s while reconnecting; full inbox sync stays infrequent.
-        const interval = hasMoreDelta ? 250 : (!realtimeDemanded(isChatDrawerOpenRef.current) ? 20000 : (isInboxSubscribed ? 5000 : 2500));
+        const interval = hasMoreDelta ? 250 : (!realtimeDemanded(isChatDrawerOpenRef.current) ? 20000 : (isInboxSubscribed ? 10000 : 4000));
         fallbackPollTimer = setTimeout(async () => {
           fallbackPollTimer = null;
           if (isCancelled || isHiddenPause || !isFallbackPollingActive || epoch !== pollEpoch) return;
@@ -6053,6 +6068,7 @@ export function MarketplaceProvider({ children }) {
       }
 
       setProducts((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+      if (created.status !== 'available') return created;
       updateTotalListingsCount((prev) => (typeof prev === 'number' ? prev + 1 : prev));
 
       try {
@@ -6740,7 +6756,7 @@ export function MarketplaceProvider({ children }) {
       if (sanitizedOptimistic.specifications) {
         sanitizedOptimistic.specifications = listingService.sanitizeSpecifications(sanitizedOptimistic.specifications);
       }
-      broadcastMarketplaceEvent({ action: 'UPDATE', listing: sanitizedOptimistic });
+      if (!isSupabaseConfigured) broadcastMarketplaceEvent({ action: 'UPDATE', listing: sanitizedOptimistic });
 
       if (isSupabaseConfigured) {
         try {
@@ -6779,6 +6795,13 @@ export function MarketplaceProvider({ children }) {
                 return item;
               });
             });
+            if (savedListing.status === 'pending_review') {
+              window.dispatchEvent(new CustomEvent('srmart_listing_sync', {
+                detail: { action: 'UNAVAILABLE', identifiers: [savedListing.id, savedListing.slug].filter(Boolean).map(value => String(value).toLowerCase()) },
+              }));
+              await evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => {});
+              return savedListing;
+            }
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
             listingService.invalidateListingCache(savedListing.id);
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
@@ -8027,7 +8050,7 @@ export function MarketplaceProvider({ children }) {
         : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
     return sourceList.filter((product) => {
-      if (!product) return false;
+      if (!product || product.status === 'pending_review') return false;
 
       const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const productCat = String(product.category || '').trim().toLowerCase();
@@ -8074,6 +8097,7 @@ export function MarketplaceProvider({ children }) {
       value={{
         products,
         setProducts,
+        removeUnavailableListing,
         totalListingsCount,
         filteredProducts,
         isDeepSearching,

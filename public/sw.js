@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v436';
+const CACHE_NAME = 'srmart-cache-v437';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v3';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -172,13 +172,12 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME && key !== IMAGE_CACHE_NAME && key !== NOTIF_PREFS_CACHE) {
-            return caches.delete(key);
-          }
-        })
-      );
+      // Retain the preceding app cache for clients that defer reloading.
+      const previous = keys.filter(key => /^srmart-cache-v\d+$/.test(key) && key !== CACHE_NAME)
+        .sort((a, b) => Number(b.split('-v')[1]) - Number(a.split('-v')[1]))[0];
+      return Promise.all(keys
+        .filter(key => key.startsWith('srmart-cache-') && key !== CACHE_NAME && key !== previous)
+        .map(key => caches.delete(key)));
     }).then(async () => {
       await self.clients.claim();
       // Broadcast update to all active clients for instant seamless auto-upgrade

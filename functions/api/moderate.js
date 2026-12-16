@@ -50,7 +50,7 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-async function toInlineImagePart(img) {
+async function toInlineImagePart(img, supabaseHost) {
   if (typeof img !== 'string' || !img.trim()) return null;
 
   const dataMatch = img.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif|avif|heic|heif));base64,([A-Za-z0-9+/=]+)$/i);
@@ -70,11 +70,11 @@ async function toInlineImagePart(img) {
   if (img.startsWith('https://')) {
     try {
       const parsed = new URL(img);
-      const allowedHosts = new Set(['rnqdoziuhzkwfekkodll.supabase.co', 'srmart.pages.dev', 'www.srmart.pages.dev']);
+      const allowedHosts = new Set([new URL(supabaseHost).hostname, 'srmart.pages.dev', 'www.srmart.pages.dev']);
       if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
         return null;
       }
-      if (!parsed.pathname.startsWith('/storage/v1/') && !parsed.pathname.startsWith('/images/')) {
+      if (!/^\/storage\/v1\/(?:object|render\/image)\/public\/listing-images\//.test(parsed.pathname)) {
         return null;
       }
       const ctrl = new AbortController();
@@ -156,9 +156,12 @@ export async function onRequest(context) {
     return respond({ error: 'Invalid or expired session' }, 401);
   }
 
+  const user = await userRes.json().catch(() => null);
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!user?.id || !serviceRoleKey) return respond({ error: 'Listing review is unavailable.' }, 503);
   const geminiKey = env.GEMINI_API_KEY;
   if (!geminiKey) {
-    return respond({ allowed: true, skipped: 'GEMINI_API_KEY not configured' });
+    return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
   }
 
   const contentLength = Number(request.headers.get('Content-Length') || 0);
@@ -177,12 +180,41 @@ export async function onRequest(context) {
     return respond({ error: 'Invalid JSON body' }, 400);
   }
 
-  const sanitizeTagText = (s) => String(s || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
-  const title = sanitizeTagText(body?.title).slice(0, 200);
-  const description = sanitizeTagText(body?.description).slice(0, 1500);
-  const category = sanitizeTagText(body?.category).slice(0, 60);
-  const details = sanitizeTagText(body?.details).slice(0, 500);
-  const images = Array.isArray(body?.images) ? body.images.slice(0, 2) : [];
+  const listingId = String(body?.listingId || '');
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(listingId)) {
+    return respond({ error: 'A saved listing is required for review.' }, 400);
+  }
+  const dbHeaders = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
+  let listing;
+  try {
+    const params = new URLSearchParams({
+      id: `eq.${listingId}`, seller_id: `eq.${user.id}`, limit: '1',
+      select: 'id,title,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,listing_images(image_url)',
+      'listing_images.limit': '5',
+    });
+    const stored = await fetch(`${supabaseHost}/rest/v1/listings?${params}`, {
+      headers: dbHeaders, signal: AbortSignal.timeout(5000), redirect: 'error',
+    });
+    if (!stored.ok) return respond({ error: 'Could not load the listing for review.' }, 503);
+    [listing] = await stored.json();
+  } catch {
+    return respond({ error: 'Could not load the listing for review.' }, 503);
+  }
+  if (!listing) return respond({ error: 'Listing not found.' }, 404);
+  if (listing.status !== 'pending_review') {
+    return listing.status === 'available' ? respond({ allowed: true }) : respond({ error: 'Listing is unavailable.' }, 409);
+  }
+
+  const sanitizeTagText = value => String(value || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
+  const title = sanitizeTagText(listing.title).slice(0, 200);
+  const description = sanitizeTagText(listing.description).slice(0, 3500);
+  const category = sanitizeTagText(listing.category).slice(0, 60);
+  const publicSpecs = Object.fromEntries(Object.entries(listing.specifications || {})
+    .filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)));
+  const details = sanitizeTagText(JSON.stringify({ ...publicSpecs, pickup: listing.pickup_location, condition: listing.condition })).slice(0, 4000);
+  const photos = (listing.listing_images || []).map(image => image.image_url).filter(Boolean);
+  if (!photos.length) return respond({ error: 'At least one saved photo is needed for review.' }, 422);
+  const images = [...new Set([...photos, listing.cover_image_url, listing.specifications?.coverViewImages?.cardThumbnail].filter(Boolean))];
 
   const parts = [
     {
@@ -206,10 +238,11 @@ export async function onRequest(context) {
     },
   ];
 
-  const inlineParts = await Promise.all(images.map(toInlineImagePart));
-  for (const part of inlineParts) {
-    if (part) parts.push(part);
+  const inlineParts = await Promise.all(images.map(image => toInlineImagePart(image, supabaseHost)));
+  if (inlineParts.some(part => !part)) {
+    return respond({ error: 'A photo could not be reviewed. Replace it or try again.' }, 422);
   }
+  parts.push(...inlineParts);
 
   try {
     const ctrl = new AbortController();
@@ -239,7 +272,7 @@ export async function onRequest(context) {
     }
 
     if (!aiRes.ok) {
-      return respond({ allowed: true, fallback: true });
+      return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
     }
 
     const aiJson = await aiRes.json().catch(() => null);
@@ -255,7 +288,7 @@ export async function onRequest(context) {
 
     const rawText = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawText) {
-      return respond({ allowed: true, fallback: true });
+      return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
     }
 
     const cleanJsonText = String(rawText)
@@ -273,8 +306,28 @@ export async function onRequest(context) {
       });
     }
 
+    if (verdict?.allowed !== true) {
+      return respond({ error: 'Listing review did not return a valid decision.' }, 502);
+    }
+    const approved = await fetch(`${supabaseHost}/rest/v1/rpc/complete_listing_review`, {
+      method: 'POST',
+      headers: { ...dbHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_id: listing.id, p_owner: user.id, p_version: listing.updated_at }),
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    });
+    if (!approved.ok || await approved.json().catch(() => false) !== true) {
+      return respond({ error: 'The listing changed during review or could not be approved. Try again.' }, 409);
+    }
+    if (typeof caches !== 'undefined' && caches.default && typeof context.waitUntil === 'function') {
+      const origin = new URL(request.url).origin;
+      context.waitUntil(Promise.allSettled([
+        caches.default.delete(new Request(`${origin}/api/feed-pulse`)),
+        caches.default.delete(new Request(`${origin}/api/active-ids`)),
+      ]));
+    }
     return respond({ allowed: true, category: 'safe' });
   } catch {
-    return respond({ allowed: true, fallback: true });
+    return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
   }
 }

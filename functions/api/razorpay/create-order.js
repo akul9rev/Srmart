@@ -81,6 +81,10 @@ export async function onRequest(context) {
     return respond({ error: 'Method not allowed' }, 405);
   }
 
+  if (env.ENABLE_PAID_BOOSTS !== 'true') {
+    return respond({ error: 'Paid boosts are currently unavailable.' }, 503);
+  }
+
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   if (!keyId || !keySecret) {
@@ -173,6 +177,16 @@ export async function onRequest(context) {
     }
     if (listing.status !== 'available') {
       return respond({ error: 'Only active listings can be boosted' }, 400);
+    }
+
+    if (!serviceRoleKey) return respond({ error: 'Payment configuration incomplete.' }, 503);
+    const ready = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_payments_ready`, {
+      method: 'POST',
+      headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!ready.ok || await ready.json().catch(() => false) !== true) {
+      return respond({ error: 'Paid boosts are temporarily unavailable.' }, 503);
     }
 
     // 2b. Enforce per-category active slot caps (active boosted listings + recent pending checkouts, fail-closed)

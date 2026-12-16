@@ -256,8 +256,8 @@ const productCardContent = fs.readFileSync(path.resolve('src/components/ProductC
 assert(userProfileModalContent.includes('role="dialog"') && userProfileModalContent.includes('aria-modal="true"'),
   'UserProfileModal.jsx has accessible role="dialog" and aria-modal attributes');
 
-assert(productCardContent.includes('role="link"') && productCardContent.includes('onKeyDown='),
-  'ProductCard.jsx provides full keyboard navigation accessibility');
+assert(productCardContent.includes('<a href={listingHref}') && !productCardContent.includes('role="link"'),
+  'ProductCard uses a native link without swallowing nested button keyboard activation');
 
 // 14. DEFENSE-IN-DEPTH HARDENING V2 (IMMUTABILITY NULL-SAFETY, UNSEND AUTH, SUSPENDED PRIVACY, 15MB PRE-COMPRESSION)
 console.log('\n--- 14. Testing Defense-In-Depth Hardening V2 ---');
@@ -470,8 +470,9 @@ assert(
 
 assert(
   webhookContent.includes("String(paymentEntity?.status || '').toLowerCase() !== 'captured'") &&
-  webhookContent.includes('otherPaidRows'),
-  'webhook.js requires captured status and checks active paid orders before revoking boost on refund'
+  webhookContent.includes('refund_listing_boost_atomically') &&
+  webhookContent.includes('payment.amount_refunded'),
+  'webhook verifies full refunds and reconciles the order and listing atomically'
 );
 
 assert(

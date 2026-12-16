@@ -3,7 +3,6 @@ import Navbar from './components/Navbar';
 import ChatLauncher from './components/ChatLauncher';
 import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
-import HomePage from './pages/HomePage';
 import Toast from './components/Toast';
 import AppLoader from './components/AppLoader';
 import { supabase } from './lib/supabaseClient';
@@ -13,37 +12,14 @@ import { consumePoppedModalHistory } from './hooks/useModalFocusTrap';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useIsAppView } from './utils/deviceDetection';
 
-const lazyWithRetry = (importer) =>
-  lazy(async () => {
-    try {
-      const mod = await importer();
-      if (!mod || !mod.default) {
-        throw new Error('Chunk module missing default export');
-      }
-      return mod;
-    } catch (err) {
-      if (typeof window !== 'undefined' && navigator.onLine !== false) {
-        try {
-          const lastReload = Number(sessionStorage.getItem('srmart_chunk_reloaded') || 0);
-          if (!lastReload || (Date.now() - lastReload > 15000)) {
-            sessionStorage.setItem('srmart_chunk_reloaded', String(Date.now()));
-            if ('caches' in window) {
-              caches.keys().then((keys) => {
-                keys.forEach((k) => {
-                  caches.open(k).then((c) => { c.delete('/index.html'); c.delete('/'); }).catch(() => {});
-                });
-              }).catch(() => {});
-            }
-            window.location.reload();
-            return new Promise(() => {});
-          }
-        } catch { }
-      }
-      throw err;
-    }
-  });
+const lazyRoute = (importer) => lazy(async () => {
+  const mod = await importer();
+  if (!mod?.default) throw new Error('Chunk module missing default export');
+  return mod;
+});
 
 const routeImporters = {
+  home: () => import('./pages/HomePage'),
   browse: () => import('./pages/BrowsePage'),
   process: () => import('./pages/ProcessPage'),
   publish: () => import('./pages/PublishPage'),
@@ -77,7 +53,7 @@ function loadRouteModule(key) {
   return routeRequests.get(key);
 }
 function createRouteComponent(key) {
-  const LazyComponent = lazyWithRetry(() => loadRouteModule(key));
+  const LazyComponent = lazyRoute(() => loadRouteModule(key));
   return function LoadableRoute(props) {
     // Keep the selected component type stable for this mount so a later
     // provider update cannot remount an already-open editor or page.
@@ -85,6 +61,7 @@ function createRouteComponent(key) {
     return <Component {...props} />;
   };
 }
+const HomePage = createRouteComponent('home');
 const BrowsePage = createRouteComponent('browse');
 const ProcessPage = createRouteComponent('process');
 const PublishPage = createRouteComponent('publish');
@@ -95,15 +72,16 @@ const PrivacyPage = createRouteComponent('privacy');
 const TermsPage = createRouteComponent('terms');
 const RefundPolicyPage = createRouteComponent('refund');
 const ContactPage = createRouteComponent('contact');
-const UserProfileModal = lazyWithRetry(routeImporters.userProfileModal);
-const InstallPwaBanner = lazyWithRetry(routeImporters.installPwaBanner);
-const ChatAlertsPrompt = lazyWithRetry(routeImporters.chatAlertsPrompt);
+const UserProfileModal = lazyRoute(routeImporters.userProfileModal);
+const InstallPwaBanner = lazyRoute(routeImporters.installPwaBanner);
+const ChatAlertsPrompt = lazyRoute(routeImporters.chatAlertsPrompt);
 
 export const preloadRoute = (path) => {
   if (!path || typeof path !== 'string') return Promise.resolve();
   const clean = (path.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/').toLowerCase();
   let key = null;
-  if (clean.startsWith('/product/')) key = 'product';
+  if (clean === '/') key = 'home';
+  else if (clean.startsWith('/product/')) key = 'product';
   else if (clean === '/browse') key = 'browse';
   else if (clean === '/publish' || clean === '/sell' || clean === '/post') key = 'publish';
   else if (clean === '/myspace' || clean === '/saved' || clean === '/profile' || clean === '/my-items' || clean === '/myitems') key = 'myspace';

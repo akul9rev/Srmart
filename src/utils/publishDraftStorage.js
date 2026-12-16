@@ -109,62 +109,56 @@ export async function loadPublishDraftIndexedDB(userId, editId) {
 /**
  * Persists draft to both Web Storage (synchronous) and IndexedDB (binary-safe).
  */
+const pendingDrafts = new Map();
+const draftWriteTokens = new Map();
+
+function flushPublishDraft(key) {
+  const pending = pendingDrafts.get(key);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingDrafts.delete(key);
+  persistPublishDraft(pending.userId, pending.editId, pending.draftData);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    for (const key of pendingDrafts.keys()) flushPublishDraft(key);
+  });
+}
+
 export function savePublishDraft(userId, editId, draftData) {
   if (typeof window === 'undefined' || !draftData) return;
-  const keys = getDraftKeys(userId, editId);
-  const primaryKey = keys[0];
+  const [key] = getDraftKeys(userId, editId);
+  clearTimeout(pendingDrafts.get(key)?.timer);
+  pendingDrafts.set(key, {
+    userId, editId, draftData,
+    timer: setTimeout(() => flushPublishDraft(key), 250),
+  });
+}
 
-  const storages = [window.sessionStorage, window.localStorage];
+function persistPublishDraft(userId, editId, draftData) {
+  const [primaryKey] = getDraftKeys(userId, editId);
+  const durableUrl = value => typeof value === 'string' && !/^(data:|blob:)/i.test(value) ? value : '';
+  const textDraft = {
+    ...draftData,
+    images: (draftData.images || []).map(durableUrl),
+    originalImages: (draftData.originalImages || []).map(durableUrl),
+    coverViewImages: Object.fromEntries(Object.entries(draftData.coverViewImages || {})
+      .map(([key, value]) => [key, durableUrl(value)])),
+  };
+  const json = JSON.stringify(textDraft);
+  try { window.sessionStorage.setItem(primaryKey, json); } catch {}
+  try { window.localStorage.setItem(primaryKey, json); } catch {}
 
-  // 1. Synchronous Web Storage save:
-  // First persist complete full-fidelity draft (with high-res photos & crops) to sessionStorage (5-10MB per tab)
-  try {
-    const jsonStr = JSON.stringify(draftData);
-    try {
-      window.sessionStorage.setItem(primaryKey, jsonStr);
-    } catch (sessionErr) {}
-
-    // 2. Persist to localStorage (shared across tabs). If payload exceeds safe quota, prune only for localStorage
-    try {
-      if (jsonStr.length < 2500000) {
-        window.localStorage.setItem(primaryKey, jsonStr);
-        if (!editId && !userId) {
-          window.localStorage.setItem('srmart_publish_draft', jsonStr);
-        }
-      } else {
-        throw new Error('Payload exceeds localStorage single-item threshold');
-      }
-    } catch (localQuotaErr) {
-      // Safe fallback for localStorage only: preserve exact array slot positions
-      const textSafeDraft = {
-        ...draftData,
-        images: (draftData.images || []).map((img, idx) => {
-          if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
-            return img;
-          }
-          const orig = draftData.originalImages && draftData.originalImages[idx];
-          if (typeof orig === 'string' && !orig.startsWith('data:image/') && orig.length < 2048) {
-            return orig;
-          }
-          return '';
-        }).map((img) => img || ''),
-        originalImages: (draftData.originalImages || []).map((img) => {
-          if (typeof img === 'string' && !img.startsWith('data:image/') && img.length < 2048) {
-            return img;
-          }
-          return '';
-        }),
-      };
-      const textJson = JSON.stringify(textSafeDraft);
-      try { window.localStorage.setItem(primaryKey, textJson); } catch (e) {}
-      if (!editId && !userId) {
-        try { window.localStorage.setItem('srmart_publish_draft', textJson); } catch (e) {}
-      }
+  // Avoid resurrecting a draft that was discarded while IndexedDB was opening.
+  const writeToken = Symbol();
+  draftWriteTokens.set(primaryKey, writeToken);
+  openDraftDB().then(db => {
+    if (draftWriteTokens.get(primaryKey) !== writeToken) {
+      db?.close();
+      return;
     }
-  } catch (e) {}
-
-  // 2. Full-fidelity IndexedDB save (stores complete 1600px photos, original images, and crops without size limits)
-  openDraftDB().then((db) => {
+    draftWriteTokens.delete(primaryKey);
     if (!db) return;
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -185,6 +179,11 @@ export function savePublishDraft(userId, editId, draftData) {
 export function clearPublishDraft(userId, editId) {
   if (typeof window === 'undefined') return;
   const keys = getDraftKeys(userId, editId);
+  for (const key of keys) {
+    clearTimeout(pendingDrafts.get(key)?.timer);
+    pendingDrafts.delete(key);
+    draftWriteTokens.delete(key);
+  }
 
   for (const k of keys) {
     try { window.sessionStorage.removeItem(k); } catch (e) {}

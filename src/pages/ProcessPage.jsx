@@ -61,7 +61,7 @@ export default function ProcessPage({ onNavigate }) {
   const tabs = [
     { labelShort: 'Posting', labelFull: 'Posting & Listing' },
     { labelShort: 'Safety', labelFull: 'Student Safety' },
-    { labelShort: 'Rentals', labelFull: 'Rentals & Deposits' },
+    { labelShort: 'Rentals', labelFull: 'Meet & Exchange' },
     { labelShort: 'Community', labelFull: 'Campus Guidelines' },
   ];
 
@@ -123,7 +123,7 @@ export default function ProcessPage({ onNavigate }) {
                   Posting & Listing Your Gear
                 </h2>
                 <p className="text-base sm:text-lg lg:text-xl xl:text-[22px] text-white/90 leading-[1.5] xl:max-w-[650px] xl:text-right">
-                  Listing your items on SRMART takes under a minute. Simply upload clear photos of your textbook edition, lab coat size, or tech specs, specify whether it's available for outright sale or daily/semester rental, set your price, and publish. Manage all inquiries directly through in-app campus chats.
+                  Upload clear photos, describe the item and its condition, set your price, and pick a campus handover spot. Manage inquiries through campus chat.
                 </p>
               </div>
             </div>
@@ -146,7 +146,7 @@ export default function ProcessPage({ onNavigate }) {
               </div>
             </div>
 
-            {/* Tab 2: Rentals & Deposits */}
+            {/* Tab 2: Meet & Exchange */}
             <div 
               className={`p-6 sm:p-10 lg:p-12 xl:p-16 pt-20 sm:pt-24 lg:pt-28 xl:pt-32 absolute inset-0 transition-all duration-500 ${
                 activeTab === 2 
@@ -156,7 +156,7 @@ export default function ProcessPage({ onNavigate }) {
             >
               <div className="flex flex-col xl:flex-row gap-6 lg:gap-8 xl:gap-16 h-full">
                 <h2 className="text-2xl sm:text-3xl lg:text-[36px] xl:text-[56px] font-medium leading-[1.15] tracking-[-1.5px] text-white xl:max-w-[450px] flex-shrink-0">
-                  Campus Rental & Booking Rules
+                  Campus Handover
                 </h2>
                 <div className="flex-1 max-w-[806px] ml-auto relative">
                   <div className="absolute left-3 top-[12px] bottom-[12px] w-[6px] rounded-full overflow-hidden">
@@ -172,10 +172,10 @@ export default function ProcessPage({ onNavigate }) {
                       </div>
                       <div className="flex-1">
                         <h3 className="text-base sm:text-lg lg:text-xl xl:text-[22px] font-medium text-white mb-2 sm:mb-4">
-                          Flexible Rental Periods
+                          Agree Before Meeting
                         </h3>
                         <p className="text-sm sm:text-base lg:text-lg xl:text-[22px] text-white/80 leading-[1.5]">
-                          Choose between daily, exam-week, or full-semester rental durations. Both parties agree on return dates before handover.
+                          Use chat to agree on the price and arrange a handover at a public campus location.
                         </p>
                       </div>
                     </div>
@@ -186,10 +186,10 @@ export default function ProcessPage({ onNavigate }) {
                       </div>
                       <div className="flex-1">
                         <h3 className="text-base sm:text-lg lg:text-xl xl:text-[22px] font-medium text-white mb-2 sm:mb-4">
-                          Damage & Return Protection
+                          Inspect the Item
                         </h3>
                         <p className="text-sm sm:text-base lg:text-lg xl:text-[22px] text-white/80 leading-[1.5]">
-                          Items are inspected together during handover. Automatic return reminders ensure textbook returns before semester exams begin.
+                          Check the item and confirm its condition together before completing the exchange.
                         </p>
                       </div>
                     </div>
@@ -280,7 +280,7 @@ export default function ProcessPage({ onNavigate }) {
                 Need help listing your gear?
               </h2>
               <p className="text-sm sm:text-base lg:text-xl text-black leading-relaxed">
-                Whether you're selling semester textbooks, renting out your camera or cycle, or looking for specific lab coat sizes, our campus team is here to help you get started!
+                Need help posting, browsing, or using chat? Contact the SRMART team.
               </p>
             </div>
 

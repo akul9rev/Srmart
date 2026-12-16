@@ -117,55 +117,31 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isSearchCrawler) {
         logger.warn('Service worker registration notice:', error?.message || error);
       });
 
-    // 7. Seamless in-place reload when a new service worker version is activated
-    let isRefreshing = false;
+    // A new worker may take control while a user is uploading, chatting or paying.
+    // Let the user reload at a safe point.
     const hadExistingController = Boolean(navigator.serviceWorker.controller);
-
-    const clearStaleCatalogCaches = () => {
-      try {
-        sessionStorage.removeItem('srmart_listings_last_fetch');
-        sessionStorage.removeItem('srmart_browse_visible_count');
-        localStorage.removeItem('srmart_local_published_products');
-        localStorage.removeItem('srmart_last_sync_iso');
-        localStorage.removeItem('srmart_listings_last_fetch');
-      } catch (e) { }
+    const offerUpdate = () => {
+      if (document.getElementById('srmart-update')) return;
+      const notice = document.createElement('div');
+      notice.id = 'srmart-update';
+      notice.className = 'fixed left-3 top-3 z-[100] flex items-center gap-2 rounded-lg bg-neutral-900 px-3 py-2 text-sm text-white shadow-lg';
+      notice.setAttribute('role', 'status');
+      notice.append('SRMART update available');
+      const reload = document.createElement('button');
+      reload.type = 'button';
+      reload.className = 'rounded px-2 py-2 font-semibold text-[#70D100]';
+      reload.textContent = 'Reload';
+      reload.addEventListener('click', () => window.location.reload());
+      const dismiss = document.createElement('button');
+      dismiss.type = 'button';
+      dismiss.className = 'rounded px-2 py-2';
+      dismiss.textContent = 'Later';
+      dismiss.addEventListener('click', () => notice.remove());
+      notice.append(reload, dismiss);
+      document.body.append(notice);
     };
-
-    const performAutoUpgradeReload = () => {
-      if (isRefreshing) return;
-      isRefreshing = true;
-      clearStaleCatalogCaches();
-      window.location.reload();
-    };
-
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadExistingController) {
-        performAutoUpgradeReload();
-      }
-    });
-
-    navigator.serviceWorker.addEventListener('message', (event) => {
-      if (event.data?.type === 'PWA_AUTO_UPGRADED' && event.data.version) {
-        const newVersion = event.data.version;
-        let recordedVersion = null;
-        try { recordedVersion = sessionStorage.getItem('srmart_sw_active_version'); } catch (e) { }
-
-        if (!recordedVersion) {
-          // First activation in this session: record current active version without disrupting user
-          try { sessionStorage.setItem('srmart_sw_active_version', newVersion); } catch (e) { }
-          return;
-        }
-
-        if (recordedVersion !== newVersion) {
-          // New deployment detected: purge stale catalog caches without wiping active recovery/auth session keys
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-          clearStaleCatalogCaches();
-          try {
-            sessionStorage.setItem('srmart_sw_active_version', newVersion);
-          } catch (e) { }
-          performAutoUpgradeReload();
-        }
-      }
+      if (hadExistingController) offerUpdate();
     });
   });
 }

@@ -19,7 +19,6 @@ import { listingService } from '../services/listingService';
 import {
   checkPostTextSafety,
   checkDailyPostLimit,
-  moderateListingWithAI,
 } from '../utils/postSafetyCheck';
 import {
   getInitialPublishDraft,
@@ -1628,35 +1627,6 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         }
       }
 
-      // 3. Server-side AI safety check (/api/moderate)
-      // Skip re-moderating if editing an existing listing and title, description, details, and photos are unchanged
-      const existingImgs = Array.isArray(editingItem?.images)
-        ? editingItem.images.map((im) => (typeof im === 'string' ? im : im?.image_url || '')).filter(Boolean)
-        : [];
-      const isEditContentUnchanged = Boolean(
-        editingItem &&
-        sanitizeInvisible(title) === sanitizeInvisible(editingItem.title) &&
-        sanitizeInvisible(description) === sanitizeInvisible(editingItem.description) &&
-        !extraDetails &&
-        JSON.stringify(reorderedImages) === JSON.stringify(existingImgs)
-      );
-
-      if (!isEditContentUnchanged) {
-        const aiSafety = await moderateListingWithAI({
-          title: sanitizeInvisible(title),
-          description: sanitizeInvisible(description),
-          category,
-          details: extraDetails,
-          images: reorderedImages,
-        });
-        if (!aiSafety.allowed) {
-          const aiErr = { general: aiSafety.reason };
-          setErrors((prev) => ({ ...prev, ...aiErr }));
-          setShowPreview(false);
-          scrollToFirstError(aiErr);
-          return;
-        }
-      }
       const reorderedIndices = getReorderedIndices();
       const reorderedOriginalImages = reorderedIndices.map((idx) => originalImages[idx] || images[idx]);
       const reorderedCropConfigs = {};
@@ -1985,6 +1955,21 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           )}
         </div>
       </div>
+    );
+  }
+
+  if (publishedItem?.status === 'pending_review') {
+    return (
+      <section className="mx-auto my-24 max-w-md rounded-2xl bg-[#141612] p-6 text-white">
+        <h1 className="text-xl font-semibold">Listing saved for review</h1>
+        <p className="mt-2 text-sm text-white/75">
+          {publishedItem.reviewMessage || 'Your listing will stay private until review succeeds.'}
+        </p>
+        <button type="button" className="mt-5 rounded-lg bg-[#70D100] px-4 py-2 font-semibold text-black"
+          onClick={() => { setPublishedItem(null); handleNav('/myspace?tab=my-items'); }}>
+          Go to My Listings
+        </button>
+      </section>
     );
   }
 

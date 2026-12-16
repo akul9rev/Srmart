@@ -26,6 +26,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     getProductBySlug,
     products,
     setProducts,
+    removeUnavailableListing,
     savedProductIds,
     toggleSaveProduct,
     toggleSoldStatus,
@@ -163,6 +164,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setFetchError(null);
     listingService
       .getListingBySlug(slug, bypassCache)
+      .then(async (fetched) => {
+        if (!fetched && initialProduct?.id && String(initialProduct.id) !== String(slug)) {
+          return listingService.getListingBySlug(initialProduct.id, true);
+        }
+        return fetched;
+      })
       .then((fetched) => {
         if (request !== detailRequest.current) return;
         if (fetched && fetched.status !== 'deleted') {
@@ -179,12 +186,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           }
         } else {
           setAsyncProduct(null);
-          // If listing was deleted or purged from Supabase, evict from local feed so it doesn't linger
-          if (typeof setProducts === 'function') {
-            setProducts((prev) =>
-              prev.filter((p) => p.slug !== slug && p.id !== slug && (!fetched || p.id !== fetched.id))
-            );
-          }
+          removeUnavailableListing(slug, initialProduct?.id || fetched?.id);
         }
       })
       .catch((err) => {
@@ -257,7 +259,8 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     asyncProduct && (
       String(asyncProduct.slug || '').toLowerCase() === slugLower ||
       String(asyncProduct.slug || '').toLowerCase() === decodedSlug ||
-      String(asyncProduct.id || '').toLowerCase() === slugLower
+      String(asyncProduct.id || '').toLowerCase() === slugLower ||
+      (initialProduct?.id && String(asyncProduct.id) === String(initialProduct.id))
     )
   );
 
@@ -274,7 +277,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 cover_image_url: liveProduct.cover_image_url || liveProduct.coverImage,
               }
             : {}),
-          status: liveProduct?.status || asyncProduct.status,
+          status: asyncProduct.status,
           sold_at: liveProduct?.sold_at !== undefined ? liveProduct.sold_at : asyncProduct.sold_at,
           auto_delete_at: liveProduct?.auto_delete_at !== undefined ? liveProduct.auto_delete_at : asyncProduct.auto_delete_at,
           boost_tier: liveProduct?.boost_tier || asyncProduct.boost_tier || null,
@@ -702,7 +705,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRM Mart (SRMART), the campus marketplace for SRM students in Chennai & Kattankulathur.',
     canonicalPath: `/product/${slug}`,
     image: activeImage && !activeImage.includes('placeholder.svg') ? activeImage : undefined,
-    noindex: Boolean(!product && fetchAttempted),
+    noindex: product?.status === 'pending_review' || Boolean(!product && fetchAttempted),
     keywords: product ? `${product.title}, srm mart ${product.title}, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, buy ${product.title} srm, srm second hand` : undefined,
     structuredData: productSchema,
   });

@@ -661,6 +661,14 @@ export default function BrowsePage({ onNavigate }) {
       const data = e.detail;
       if (!data || !data.action) return;
 
+      if (data.action === 'UNAVAILABLE') {
+        const keys = new Set(data.identifiers || []);
+        setDisplayedProducts(prev => prev.filter(item =>
+          item && ![item.id, item.slug].some(value => keys.has(String(value).toLowerCase()))
+        ));
+        return;
+      }
+
       if (data.action === 'INSERT' && data.listing) {
         const item = data.listing;
         const cat = String(selectedCategory || 'All').trim().toLowerCase();

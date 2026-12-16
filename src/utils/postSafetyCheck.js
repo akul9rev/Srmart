@@ -69,50 +69,25 @@ export async function checkDailyPostLimit(userId) {
 
 /**
  * Calls Cloudflare Pages Function /api/moderate (Gemini multimodal safety check).
- * Fails open on network/API unavailability so legitimate users are never blocked by outages.
+ * Holds the draft when the moderation service cannot return an explicit decision.
  */
-export async function moderateListingWithAI({ title, description, category, images = [] }) {
+export async function moderateListingWithAI(listingId) {
+  const retry = { allowed: false, reason: 'Review is temporarily unavailable. Edit the saved listing in MySpace and try again.' };
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData?.session?.access_token;
-    if (!accessToken) return { allowed: true };
-
-    const sampleImages = (Array.isArray(images) ? images : [])
-      .filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'))
-      .slice(0, 2);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 18000);
-    let res;
-    try {
-      res = await fetch('/api/moderate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          title: String(title || '').trim(),
-          description: String(description || '').trim(),
-          category: String(category || '').trim(),
-          images: sampleImages,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    if (!res.ok) return { allowed: true };
-    const data = await res.json().catch(() => null);
-    if (data && data.allowed === false) {
-      return {
-        allowed: false,
-        reason: data.reason || 'This listing was flagged by our safety filter and cannot be published.',
-      };
-    }
-    return { allowed: true };
+    if (!accessToken) return retry;
+    const res = await fetch('/api/moderate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ listingId }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) return retry;
+    const data = await res.json();
+    if (data?.allowed === true) return { allowed: true };
+    return data?.allowed === false ? { allowed: false, reason: data.reason || retry.reason } : retry;
   } catch {
-    return { allowed: true };
+    return retry;
   }
 }

@@ -355,6 +355,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [isReloading, setIsReloading] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
   const [showNotifSettings, setShowNotifSettings] = useState(false);
+  const [showChatActions, setShowChatActions] = useState(false);
+  const chatActionsRef = useRef(null);
   const [confirmSpamConvId, setConfirmSpamConvId] = useState(null);
   const [isMarkingSpam, setIsMarkingSpam] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -619,6 +621,27 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
   const currentConvIdRef = useRef(currentConvId);
   currentConvIdRef.current = currentConvId;
+
+  useEffect(() => setShowChatActions(false), [currentConvId, isChatDrawerOpen]);
+  useEffect(() => {
+    if (!showChatActions) return;
+    const closeOutside = (event) => {
+      if (!chatActionsRef.current?.contains(event.target)) setShowChatActions(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setShowChatActions(false);
+      chatActionsRef.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape, true);
+    };
+  }, [showChatActions]);
+
 
   // Read receipts are independent of the visual divider. A new marker or
   // conversation cancels the old timer, and hidden tabs do not consume it.
@@ -4113,8 +4136,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                         >
                           {displayInitial}
                         </div>
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <h3 title={displayName} className="font-bold text-sm sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate">
+                        <div className="flex flex-col items-start gap-0.5 min-w-0 flex-1">
+                          <h3 title={displayName} className="font-bold text-sm sm:text-lg text-white group-hover/convuser:text-[#70D100] transition-colors truncate max-w-full">
                             {displayName}
                           </h3>
                           {isSellerView && (
@@ -4141,37 +4164,42 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               )}
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {currentConvId && currentConv && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const res = toggleMuteConversation(currentConv.id);
-                      setNotifPrefs(res.prefs);
-                      showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
-                    }}
-                    className={`inline-flex items-center justify-center w-10 h-10 p-0 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-                      isConversationMuted(currentConv.id, notifPrefs)
-                        ? 'text-amber-400 bg-amber-400/15 hover:bg-amber-400/25'
-                        : 'text-white/50 hover:text-white hover:bg-white/10'
-                    }`}
-                    title={isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
-                    aria-label={isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
-                  >
-                    {isConversationMuted(currentConv.id, notifPrefs) ? (
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                        <path d="M18.63 13A17.89 17.89 0 0 1 18 8" />
-                        <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14" />
-                        <path d="M18 8a6 6 0 0 0-9.33-5" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </svg>
-                    ) : (
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                      </svg>
+                {currentConvId && (
+                  <div ref={chatActionsRef} className="relative">
+                    <button
+                      type="button" aria-label="Chat options" aria-expanded={showChatActions}
+                      aria-controls={showChatActions ? 'chat-header-actions' : undefined}
+                      onClick={() => setShowChatActions(value => !value)}
+                      className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-white/70 hover:bg-white/10 hover:text-white"
+                    >
+                      <span aria-hidden="true">⋮</span>
+                    </button>
+                    {showChatActions && (
+                      <div id="chat-header-actions" className="absolute right-0 top-full z-40 mt-2 w-48 rounded-xl border border-white/15 bg-[#171914] p-1 shadow-xl">
+                        {currentConv && (
+                          <button type="button" className="block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/10"
+                            onClick={() => {
+                              setShowChatActions(false);
+                              const res = toggleMuteConversation(currentConv.id);
+                              setNotifPrefs(res.prefs);
+                              showToast(res.muted ? 'Conversation muted' : 'Notifications unmuted');
+                            }}>
+                            {isConversationMuted(currentConv.id, notifPrefs) ? 'Unmute notifications' : 'Mute notifications'}
+                          </button>
+                        )}
+                        <button type="button" disabled={isReloading} className="block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/10 disabled:opacity-50"
+                          onClick={() => { setShowChatActions(false); handleReloadChat(); }}>
+                          Refresh chat
+                        </button>
+                        {currentConv && !(spamConvIds || []).includes(currentConv.id) && (
+                          <button type="button" className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-amber-300 hover:bg-white/10"
+                            onClick={() => { setShowChatActions(false); setConfirmSpamConvId(currentConv.id); }}>
+                            Mark as spam
+                          </button>
+                        )}
+                      </div>
                     )}
-                  </button>
+                  </div>
                 )}
                 {!currentConvId && (
                   <button
@@ -4191,21 +4219,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     </svg>
                   </button>
                 )}
-                {currentConvId && currentConv && !(spamConvIds || []).includes(currentConv.id) && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmSpamConvId(currentConv.id)}
-                    className="inline-flex items-center justify-center w-10 h-10 p-0 rounded-full text-white/50 hover:text-amber-400 hover:bg-white/10 transition-colors cursor-pointer flex-shrink-0"
-                    title="Mark chat as Spam"
-                    aria-label="Mark as Spam"
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                  </button>
-                )}
+                {!currentConvId && (
                 <button
                   type="button"
                   onClick={handleReloadChat}
@@ -4228,6 +4242,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
                   </svg>
                 </button>
+                )}
                 <button
                   onClick={handleClose}
                   aria-label="Close messages"

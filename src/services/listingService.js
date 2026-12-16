@@ -1,3 +1,4 @@
+import { moderateListingWithAI } from '../utils/postSafetyCheck';
 import { supabase, isSupabaseConfigured, supabaseUrl } from '../lib/supabaseClient';
 import { compressImage } from '../utils/imageCompressor';
 import { sanitizeAvatar } from '../utils/avatarUtils';
@@ -867,9 +868,9 @@ export const listingService = {
     const fetchPromise = (async () => {
       try {
         // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
-        if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        if (!bypassCache && typeof window !== 'undefined' && typeof fetch === 'function') {
           try {
-            const fetchOptions = bypassCache ? { headers: { 'Cache-Control': 'no-cache' } } : {};
+            const fetchOptions = {};
             const edgeRes = await fetchEdgeWithTimeout(`/api/listing/${encodeURIComponent(cleanSlug)}`, fetchOptions);
             if (edgeRes.ok) {
               const edgeData = await edgeRes.json();
@@ -1389,7 +1390,7 @@ export const listingService = {
       description: listingData.description,
       pickup_location: listingData.pickupLocation,
       negotiable: listingData.negotiable ?? true,
-      status: 'available',
+      status: 'pending_review',
       specifications,
     };
     const { data: newListing, error: insertError } = await supabase
@@ -1554,7 +1555,10 @@ export const listingService = {
     // 3. Invalidate query & seller listing caches so feeds reflect new listing immediately
     this.invalidateListingCache(newListing.id);
 
-    return this.transformListing(createdRow);
+    const review = await moderateListingWithAI(newListing.id);
+    if (review.allowed) createdRow.status = 'available';
+    return { ...this.transformListing(createdRow), reviewMessage: review.reason };
+
   },
 
   /**
@@ -1870,7 +1874,17 @@ export const listingService = {
     }
     this.invalidateListingCache(targetUuid);
     if (listingId && listingId !== targetUuid) this.invalidateListingCache(listingId);
-    return this.getListingBySlug(targetUuid, true);
+    let saved = await this.getListingBySlug(targetUuid, true);
+    if (saved?.status === 'pending_review' && !updatedFields.is_status_toggle_only) {
+      const review = await moderateListingWithAI(targetUuid);
+      if (review.allowed) {
+        this.invalidateListingCache(targetUuid);
+        saved = { ...saved, status: 'available' };
+      } else {
+        saved = { ...saved, reviewMessage: review.reason };
+      }
+    }
+    return saved;
   },
 
   async deleteListing(listingId) {
