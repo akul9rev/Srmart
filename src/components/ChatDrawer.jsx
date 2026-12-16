@@ -1458,6 +1458,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           el.scrollTop = targetTop;
           userScrolledRef.current = true;
         }
+        scrolledForConvIdRef.current = currentConvId;
+        lastScrolledCountRef.current = activeMessages.length;
         setTimeout(() => { isProgrammaticScrollRef.current = false; }, 180);
       }
       return;
