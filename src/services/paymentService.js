@@ -253,13 +253,13 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
   if (!pendingPayload?.razorpay_order_id || !pendingPayload?.razorpay_payment_id || !pendingPayload?.razorpay_signature) {
     throw new Error('Missing payment proof details.');
   }
+  // A mobile payment can finish while the browser is still offline.
+  savePendingBoostVerification(pendingPayload);
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     const offlineErr = new Error("You're offline. Reconnect and tap Retry Verification — do not pay again.");
     offlineErr.pendingVerification = pendingPayload;
     throw offlineErr;
   }
-
-  savePendingBoostVerification(pendingPayload);
 
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -328,7 +328,7 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
 export async function startBoostCheckout({ listing, planId, user, onSuccess, onError, onDismiss, onStageChange }) {
   let settled = false;
   let handlerCalled = false;
-  let paymentFailed = false;
+  let lastAttemptError = null;
   try {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       throw new Error("You're offline. Connect to Wi-Fi or mobile data and try again.");
@@ -388,9 +388,10 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
         ondismiss: () => {
           // Delay briefly so mobile UPI flows firing ondismiss right before handler never swallow payment verification
           setTimeout(() => {
-            if (!handlerCalled && !paymentFailed && !settled) {
+            if (!handlerCalled && !settled) {
               settled = true;
-              onDismiss?.();
+              if (lastAttemptError) onError?.(lastAttemptError);
+              else onDismiss?.();
             }
           }, 350);
         },
@@ -420,11 +421,10 @@ export async function startBoostCheckout({ listing, planId, user, onSuccess, onE
     });
 
     rzp.on('payment.failed', (failure) => {
-      if (handlerCalled || paymentFailed) return;
-      paymentFailed = true;
-      settled = true;
-      const msg = failure?.error?.description || 'Payment failed or was cancelled.';
-      onError?.(new Error(msg));
+      // Razorpay keeps Checkout open after an unsuccessful attempt. A retry
+      // in that same dialog can still succeed, so keep the order locked.
+      if (handlerCalled || settled) return;
+      lastAttemptError = new Error(failure?.error?.description || 'Payment failed or was cancelled.');
     });
 
     try {
