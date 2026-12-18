@@ -71,8 +71,8 @@ export async function checkDailyPostLimit(userId) {
  * Calls Cloudflare Pages Function /api/moderate (Gemini multimodal safety check).
  * Holds the draft when the moderation service cannot return an explicit decision.
  */
-export async function moderateListingWithAI(listingId) {
-  const retry = { allowed: false, reason: 'Review is temporarily unavailable. Edit the saved listing in MySpace and try again.' };
+export async function moderateListingWithAI(listingId, submission = null) {
+  const retry = submission ? { allowed: false, reason: 'Could not confirm publication. Your draft is here. Check MySpace before retrying.' } : { allowed: false, reason: 'Review did not finish. Your listing is private. Select Retry review in MySpace → My Listings.' };
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData?.session?.access_token;
@@ -80,13 +80,19 @@ export async function moderateListingWithAI(listingId) {
     const res = await fetch('/api/moderate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ listingId }),
-      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify(submission || { listingId }),
+      signal: AbortSignal.timeout(45000),
     });
-    if (!res.ok) return retry;
     const data = await res.json();
-    if (data?.allowed === true) return { allowed: true, status: data.status === 'sold' ? 'sold' : 'available', priceDropScheduled: data.priceDropScheduled === true };
-    return data?.allowed === false ? { allowed: false, reason: data.reason || retry.reason } : retry;
+    if (!res.ok) {
+      if (res.status === 401) return { allowed: false, reason: 'Sign in again, then retry review in MySpace.' };
+      if ([403, 404, 409, 422, 429].includes(res.status) && typeof data?.error === 'string') {
+        return { allowed: false, notPublished: true, reason: data.error };
+      }
+      return retry;
+    }
+    if (data?.allowed === true) return { allowed: true, saved: data.saved, status: data.status === 'sold' ? 'sold' : 'available', priceDropScheduled: data.priceDropScheduled === true };
+    return data?.allowed === false ? { allowed: false, notPublished: true, reason: data.reason || retry.reason } : retry;
   } catch {
     return retry;
   }

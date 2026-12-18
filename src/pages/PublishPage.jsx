@@ -1801,6 +1801,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
 
         const savedRes = await updateProduct(targetEditing.id, payload);
         if (!savedRes) throw new Error('Your edit could not be confirmed. Your draft is still available.');
+        if (savedRes.status === 'pending_review') {
+          const message = savedRes.reviewMessage || 'Your changes could not be published. Please try again.';
+          throw Object.assign(new Error(message), { publishMessage: message });
+        }
         unmarkListingAsDeletedLocal(targetEditing.id);
         if (targetEditing.slug) unmarkListingAsDeletedLocal(targetEditing.slug);
         setPublishedItem(savedRes);
@@ -1830,7 +1834,8 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     } catch (err) {
       console.error('Error publishing listing:', err);
       const normalized = normalizeError(err, 'publish');
-      const errMsg = normalized.userMessage || normalized.message || 'Failed to publish listing. Please try again.';
+      if (err.publishMessage) setShowPreview(false);
+      const errMsg = err.publishMessage || normalized.userMessage || normalized.message || 'Failed to publish listing. Please try again.';
       const generalErr = { general: errMsg };
       setErrors((prev) => ({
         ...prev,
@@ -1964,21 +1969,6 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           )}
         </div>
       </div>
-    );
-  }
-
-  if (publishedItem?.status === 'pending_review') {
-    return (
-      <section className="mx-auto my-24 max-w-md rounded-2xl bg-[#141612] p-6 text-white">
-        <h1 className="text-xl font-semibold">Listing saved for review</h1>
-        <p className="mt-2 text-sm text-white/75">
-          {publishedItem.reviewMessage || 'Your listing will stay private until review succeeds.'}
-        </p>
-        <button type="button" className="mt-5 rounded-lg bg-[#70D100] px-4 py-2 font-semibold text-black"
-          onClick={() => { setPublishedItem(null); handleNav('/myspace?tab=my-items'); }}>
-          Go to My Listings
-        </button>
-      </section>
     );
   }
 

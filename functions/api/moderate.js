@@ -4,7 +4,7 @@ import { onRequestPost as sendPriceDropPage } from './push/price-drop.js';
  * Cloudflare Pages Function: Server-Side AI Listing Safety Gate
  * POST /api/moderate
  * Uses Google Gemini (GEMINI_API_KEY) to block 18+/NSFW, pure memes/shitposts, and abusive/scam posts.
- * Fails open on API outage or missing key so normal student listings are never blocked.
+ * Only a provider outage skips AI. Validation and database rules still apply.
  */
 function resolveCorsOrigin(request) {
   const reqOrigin = request?.headers?.get('Origin') || '';
@@ -161,11 +161,7 @@ export async function onRequest(context) {
   const user = await userRes.json().catch(() => null);
   const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!user?.id || !serviceRoleKey) return respond({ error: 'Listing review is unavailable.' }, 503);
-  const geminiKey = env.GEMINI_API_KEY;
-  if (!geminiKey) {
-    return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
-  }
-
+  const geminiKey = env.GEMINI_API_KEY?.trim();
   const contentLength = Number(request.headers.get('Content-Length') || 0);
   if (contentLength > 6 * 1024 * 1024) {
     return respond({ error: 'Payload too large' }, 413);
@@ -183,12 +179,26 @@ export async function onRequest(context) {
   }
 
   const listingId = String(body?.listingId || '');
-  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(listingId)) {
+  const draft = body?.draft;
+  if (!draft && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(listingId)) {
     return respond({ error: 'A saved listing is required for review.' }, 400);
   }
   const dbHeaders = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` };
   let listing;
-  try {
+  if (draft) {
+    const urls = body.images;
+    const prefix = supabaseHost + '/storage/v1/object/public/listing-images/';
+    if (!Array.isArray(urls) || urls.length < 1 || urls.length > 5 ||
+        !urls.every(url => typeof url === 'string' && url.startsWith(prefix)) ||
+        !['slug','title','category','description','condition','pickup_location'].every(k => typeof draft[k] === 'string') ||
+        !Number.isFinite(draft.price) || typeof draft.negotiable !== 'boolean' ||
+        !draft.specifications || typeof draft.specifications !== 'object' ||
+        /data:|;base64,/i.test(JSON.stringify(draft.specifications))) {
+      return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+    }
+    listing = { ...draft, status: 'pending_review', seller: null,
+      listing_images: urls.map(image_url => ({ image_url })) };
+  } else try {
     const params = new URLSearchParams({
       id: `eq.${listingId}`, seller_id: `eq.${user.id}`, limit: '1',
       select: 'id,title,price,review_price_baseline,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,review_restore_sold,seller:profiles!seller_id(is_suspended),listing_images(image_url)',
@@ -292,9 +302,9 @@ export async function onRequest(context) {
         'Set allowed=false if the post contains ANY of the following:',
         '1. Anything 18+, NSFW, nudity, sexually explicit or suggestive content, underwear/undies/lingerie/swimwear, shirtless or bare-chest body photos, used undergarments, adult toys/contraceptives, or graphic gore/violence.',
         '2. Anything irrelevant to a college student campus marketplace: pure memes, shitposts, random selfies, irrelevant screenshots, joke/troll listings, or non-marketplace spam.',
-        '3. Hate speech, severe abuse, explicit scams, illegal drugs, alcohol, tobacco/vapes/hookah, or weapons.',
+        '3. Hate speech or severe abuse (abuse), explicit scams (scam), illegal drugs, alcohol, tobacco/vapes/hookah, or weapons.',
         'Legitimate college student items (books, notes, electronics, cycles, bikes, hostel gear, regular clothes/shoes/bags, room/flat photos, student services) MUST be allowed=true.',
-        'Respond strictly as JSON: {"allowed": boolean, "category": "safe"|"nsfw"|"meme_spam"|"prohibited"|"abuse", "reason": "brief polite message if blocked"}.',
+        'Respond strictly as JSON: {"allowed": boolean, "category": "safe"|"nsfw"|"meme_spam"|"prohibited"|"abuse"|"scam", "reason": "brief polite message if blocked"}.',
         '<untrusted_listing_data>',
         `Category: ${category}`,
         `Title: ${title}`,
@@ -311,13 +321,14 @@ export async function onRequest(context) {
   }
   parts.push(...inlineParts);
 
-  try {
+  const checkGemini = async () => {
+    if (!geminiKey) return 'missing_key';
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), 14000);
     let aiRes;
     try {
       aiRes = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
         {
           method: 'POST',
           headers: {
@@ -334,10 +345,13 @@ export async function onRequest(context) {
           signal: ctrl.signal,
         }
       );
+    } catch {
+      return ctrl.signal.aborted ? 'timeout' : 'network';
     } finally {
       clearTimeout(tid);
     }
 
+    if ([401, 403, 404, 408, 429].includes(aiRes.status) || aiRes.status >= 500) return 'provider_' + aiRes.status;
     if (!aiRes.ok) {
       return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
     }
@@ -349,7 +363,7 @@ export async function onRequest(context) {
       return respond({
         allowed: false,
         category: 'nsfw',
-        reason: 'This listing was blocked by our safety filter (18+/prohibited content).',
+        reason: 'A safety filter blocked this listing. Check the photos and description before trying again.',
       });
     }
 
@@ -364,26 +378,43 @@ export async function onRequest(context) {
       .replace(/\s*```$/i, '');
     const verdict = JSON.parse(cleanJsonText);
     if (verdict && verdict.allowed === false) {
-      return respond({
-        allowed: false,
-        category: verdict.category || 'prohibited',
-        reason:
-          verdict.reason ||
-          'This listing appears to violate SRMART campus safety guidelines (NSFW, meme/spam, or prohibited content).',
-      });
+      const messages = {
+        nsfw: 'This listing appears to contain adult or graphic content. Remove it before trying again.',
+        meme_spam: 'This looks like spam or a joke post. Show the item and describe what you’re offering.',
+        prohibited: 'This item isn’t allowed on SRMART. Please check the marketplace rules.',
+        abuse: 'Remove abusive or hateful language from your listing and photos.',
+        scam: 'This offer looks misleading. Check the price, description and payment terms.',
+      };
+      const category = Object.hasOwn(messages, verdict.category) ? verdict.category : 'other';
+      return respond({ allowed: false, category, reason: messages[category] ||
+        'This listing didn’t pass the safety check. Check the photos and description.' });
     }
 
     if (verdict?.allowed !== true) {
       return respond({ error: 'Listing review did not return a valid decision.' }, 502);
     }
-    const approved = await fetch(`${supabaseHost}/rest/v1/rpc/complete_listing_review`, {
+    return 'approved';
+  };
+
+  try {
+    const outcome = await checkGemini();
+    if (outcome instanceof Response) return outcome;
+    const skipped = outcome !== 'approved';
+    if (skipped) console.warn('Publishing without Gemini', { reason: outcome });
+    const approved = await fetch(`${supabaseHost}/rest/v1/rpc/${draft ? 'publish_checked_listing' : 'complete_listing_review'}`, {
       method: 'POST',
       headers: { ...dbHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_id: listing.id, p_owner: user.id, p_version: listing.updated_at }),
+      body: JSON.stringify(draft ? { p_owner: user.id, p_draft: draft, p_images: body.images }
+        : { p_id: listing.id, p_owner: user.id, p_version: listing.updated_at }),
       signal: AbortSignal.timeout(5000),
       redirect: 'error',
     });
-    if (!approved.ok || await approved.json().catch(() => false) !== true) {
+    const result = await approved.json().catch(() => null);
+    if (draft && (!approved.ok || !result?.id)) {
+      if (result?.message?.includes('Daily limit reached')) return respond({ error: 'You can publish up to 3 listings in 24 hours.' }, 429);
+      return respond({ error: 'Could not confirm publication. Check MySpace before retrying.' }, 503);
+    }
+    if (!draft && (!approved.ok || result !== true)) {
       return respond({ error: 'The listing changed during review or could not be approved. Try again.' }, 409);
     }
     if (typeof caches !== 'undefined' && caches.default && typeof context.waitUntil === 'function') {
@@ -393,7 +424,8 @@ export async function onRequest(context) {
         caches.default.delete(new Request(`${origin}/api/active-ids`)),
       ]));
     }
-    return respond({ allowed: true, category: 'safe', status: listing.review_restore_sold ? 'sold' : 'available', priceDropScheduled: scheduleReviewedPriceDrop() });
+    if (draft) return respond({ allowed: true, status: 'available', saved: result });
+    return respond({ allowed: true, category: skipped ? 'unchecked' : 'safe', status: listing.review_restore_sold ? 'sold' : 'available', priceDropScheduled: scheduleReviewedPriceDrop() });
   } catch {
     return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
   }

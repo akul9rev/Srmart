@@ -89,10 +89,11 @@ test('publishing reviews all five saved photos and approves the version it exami
   assert.deepEqual(counts(), { photoCount: 5, approvals: 1 });
 });
 
-test('moderation outage keeps the saved listing private', async (t) => {
-  const counts = mockReview(t);
-  assert.equal((await moderate(reviewRequest())).status, 503);
-  assert.equal(counts().approvals, 0);
+test('provider outage still checks the stored version before publication', async t => {
+  const counts = mockReview(t, { approve: true });
+  const result = await moderate(reviewRequest());
+  assert.equal((await result.json()).category, 'unchecked');
+  assert.equal(counts().approvals, 1);
 });
 
 test('a changed listing cannot use an old moderation approval', async (t) => {
@@ -325,3 +326,47 @@ test('catalog index still returns a complete list when the final page fits the b
   assert.equal(result.length, 1018);
   assert.equal(result.at(-1), '1017');
 });
+
+for (const [name, verdict, status] of [
+  ['approved', { allowed: true }, 200],
+  ['blocked', { allowed: false, reason: 'Prohibited item' }, 200],
+  ['offline', null, 200],
+  ['quota', null, 200],
+  ['missing key', null, 200],
+  ['network', null, 200],
+  ['safety', null, 200],
+  ['undecided', {}, 502],
+]) {
+  test('new listing: ' + name, async t => {
+    const calls = [];
+    const images = photos.map(p => p.image_url);
+    const draft = { title: 'Physics', category: 'Books', condition: 'Good', slug: 'physics-123',
+      price: 50, pickup_location: 'Campus', description: 'Textbook', negotiable: true, specifications: {} };
+    t.mock.method(globalThis, 'fetch', async (input, options) => {
+      const url = new URL(input);
+      calls.push(url.pathname);
+      if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
+      if (url.pathname.endsWith('/reserve_listing_review')) return Response.json(true);
+      if (images.includes(String(input))) return new Response(Uint8Array.of(1), { headers: { 'Content-Type': 'image/webp' } });
+      if (url.hostname === 'generativelanguage.googleapis.com') {
+        if (name === 'network') throw new TypeError('offline');
+        if (name === 'quota') return new Response(null, { status: 429 });
+        if (name === 'safety') return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
+        if (!verdict) return new Response(null, { status: 503 });
+        return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(verdict) }] } }] });
+      }
+      assert.ok(url.pathname.endsWith('/publish_checked_listing'));
+      assert.deepEqual(JSON.parse(options.body), { p_owner: ownerId, p_draft: draft, p_images: images });
+      return Response.json({ id: listingId });
+    });
+    const response = await moderate({ env: name === 'missing key' ? { ...env, GEMINI_API_KEY: '' } : env, request: new Request('https://srmart.test/api/moderate', {
+      method: 'POST', headers: { Authorization: 'Bearer test' }, body: JSON.stringify({ draft, images }),
+    }) });
+    const result = await response.json();
+    assert.equal(response.status, status, JSON.stringify(result));
+    assert.equal(calls.filter(path => path.endsWith('/publish_checked_listing')).length, ['approved','offline','missing key','network','quota'].includes(name) ? 1 : 0);
+    assert.equal(calls.filter(path => path.includes('/listing-images/')).length, 5);
+    if (verdict?.allowed) assert.equal(result.saved.id, listingId);
+    if (verdict?.allowed === false) assert.match(result.reason, /safety check/);
+  });
+}

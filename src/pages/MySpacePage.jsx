@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useMarketplace, getDeletedListingIds, unmarkListingAsDeletedLocal, saveProductsToLocalStorage } from '../context/MarketplaceContext';
 import { supabase } from '../lib/supabaseClient';
 import { listingService } from '../services/listingService';
+import { moderateListingWithAI } from '../utils/postSafetyCheck';
 import { savedService } from '../services/savedService';
 import { featureService } from '../services/featureService';
 import { compressImage } from '../utils/imageCompressor';
@@ -86,6 +87,8 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   };
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
+  const [reviewingId, setReviewingId] = useState(null);
+  const reviewBusy = useRef(false);
   const [priceAlerts, setPriceAlerts] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
 
@@ -891,7 +894,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   // Active items (only available, strictly excluding sold, archived and deleted items)
   const activeItemsCount = myListedItems.filter(
-    (item) => item && !checkIsSold(item) && item.status !== 'deleted' && !item.isDeleted
+    (item) => item && !checkIsSold(item) && item.status === 'available' && !item.isDeleted
   ).length;
 
   // Count sold items (strictly sold, archived or expired, not deleted)
@@ -1670,7 +1673,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                               ? 'bg-amber-500 text-black'
                               : 'bg-[#70D100] text-black'
                               }`}>
-                              {isItemSold ? 'Sold' : 'Active'}
+                              {item.status === 'pending_review' ? 'Private' : isItemSold ? 'Sold' : 'Active'}
                             </span>
                           </div>
 
@@ -1761,6 +1764,32 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         >
                           {!(isItemSold && isItemPastGrace) && (
                             <>
+                              {item.status === 'pending_review' && (
+                                <button type="button" disabled={reviewingId !== null}
+                                  className="rounded-lg bg-amber-300 px-3 py-2 text-xs font-bold text-black disabled:opacity-60"
+                                  onClick={async () => {
+                                    if (reviewBusy.current) return;
+                                    reviewBusy.current = true;
+                                    setReviewingId(item.id);
+                                    try {
+                                      const decision = await moderateListingWithAI(item.id);
+                                      if (!decision.allowed) {
+                                        showToastNotice({ type: 'error', title: 'Listing still private', text: decision.reason });
+                                        return;
+                                      }
+                                      listingService.invalidateListingCache(item.id);
+                                      await fetchMyListings(currentUser.id, true);
+                                      showToastNotice({ type: 'success', title: 'Review passed', text: decision.status === 'sold' ? 'Listing marked sold.' : 'Your listing is live.' });
+                                    } catch {
+                                      showToastNotice({ type: 'error', title: 'Refresh My Listings', text: 'Check the saved listing before trying again.' });
+                                    } finally {
+                                      reviewBusy.current = false;
+                                      setReviewingId(null);
+                                    }
+                                  }}>
+                                  {reviewingId === item.id ? 'Reviewing…' : 'Retry review'}
+                                </button>
+                              )}
                               {item.status === 'available' && (() => {
                                 const activeBoost = getActiveBoostInfo(item, liveClock);
                                 return (

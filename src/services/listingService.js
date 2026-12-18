@@ -1397,21 +1397,9 @@ export const listingService = {
       description: listingData.description,
       pickup_location: listingData.pickupLocation,
       negotiable: listingData.negotiable ?? true,
-      status: 'pending_review',
       specifications,
     };
-    const { data: newListing, error: insertError } = await supabase
-      .from('listings')
-      .insert(listingRow)
-      .select('id, created_at, updated_at, seller:profiles!seller_id!left(id, full_name, year_of_study, department, avatar_url)')
-      .single();
-
-    if (insertError) {
-      console.error('Supabase listing insert error:', insertError);
-      throw new Error(normalizeError(insertError, 'publish').message);
-    }
-
-    const createdRow = { ...listingRow, ...newListing };
+    const createdRow = { ...listingRow };
 
     // 2. Upload photos to storage and insert into listing_images with rollback guarantee & deduplication
     let finalUrls = [];
@@ -1457,13 +1445,10 @@ export const listingService = {
       });
 
       const imageRecords = uniqueFinalUrls.slice(0, 5).map((url, index) => ({
-        listing_id: newListing.id,
         image_url: url,
         sort_order: index,
       }));
 
-      const { error: imgInsertError } = await supabase.from('listing_images').insert(imageRecords);
-      if (imgInsertError) throw imgInsertError;
       createdRow.images = imageRecords;
 
       // 3. Upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
@@ -1537,8 +1522,6 @@ export const listingService = {
           }),
         };
         if (targetCoverUrl) updatePayload.cover_image_url = targetCoverUrl;
-        const { error } = await supabase.from('listings').update(updatePayload).eq('id', newListing.id);
-        if (error) throw error;
         Object.assign(createdRow, updatePayload);
       }
     } catch (step2Err) {
@@ -1551,26 +1534,24 @@ export const listingService = {
           console.warn('Storage rollback notice:', storageCleanErr);
         }
       }
-      try {
-        await supabase.from('listings').delete().eq('id', newListing.id);
-      } catch (delErr) {
-        console.warn('Listing rollback notice:', delErr);
-      }
       throw new Error(normalizeError(step2Err, 'publish').message);
     }
 
-    // 3. Invalidate query & seller listing caches so feeds reflect new listing immediately
-    this.invalidateListingCache(newListing.id);
-
-    const review = await moderateListingWithAI(newListing.id);
-    if (review.allowed) createdRow.status = 'available';
-    return { ...this.transformListing(createdRow), reviewMessage: review.reason };
-
+    const { images, ...draft } = createdRow;
+    const decision = await moderateListingWithAI(null, { draft, images: images.map(image => image.image_url) });
+    if (!decision.allowed || !decision.saved?.id) {
+      // Never remove photos when the server may have committed before a timeout.
+      if (decision.notPublished && uploadCache._uploadedStoragePaths?.length) {
+        try { await supabase.storage.from('listing-images').remove(uploadCache._uploadedStoragePaths); }
+        catch { /* Orphan cleanup handles interrupted storage requests. */ }
+      }
+      const message = decision.reason || 'Check MySpace before trying to publish again.';
+      throw Object.assign(new Error(message), { publishMessage: message });
+    }
+    this.invalidateListingCache(decision.saved.id);
+    return this.transformListing({ ...createdRow, ...decision.saved, status: 'available' });
   },
 
-  /**
-   * Update existing listing details
-   */
   async updateListing(listingId, updatedFields) {
     if (!isSupabaseConfigured || !listingId) return null;
 
