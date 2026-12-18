@@ -1,3 +1,4 @@
+import { boostEnvironmentMatches } from '../../../lib/boostEnvironment.js';
 import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
 
 /**
@@ -66,7 +67,7 @@ export async function onRequest(context) {
 
   const webhookSecret = String(env.RAZORPAY_WEBHOOK_SECRET || '').trim();
   const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!webhookSecret || !serviceRoleKey) {
+  if (!webhookSecret || !serviceRoleKey || !boostEnvironmentMatches(env, request)) {
     return new Response('Webhook not configured', { status: 503 });
   }
 

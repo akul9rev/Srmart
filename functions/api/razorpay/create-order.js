@@ -1,3 +1,4 @@
+import { checkoutConfigured } from '../../../lib/boostEnvironment.js';
 /**
  * Cloudflare Pages Function: Create Razorpay Order for Listing Boost
  * POST /api/razorpay/create-order
@@ -81,7 +82,7 @@ export async function onRequest(context) {
     return respond({ error: 'Method not allowed' }, 405);
   }
 
-  if (env.ENABLE_PAID_BOOSTS !== 'true') {
+  if (!checkoutConfigured(env, request)) {
     return respond({ error: 'Paid boosts are currently unavailable.' }, 503);
   }
 
@@ -145,11 +146,12 @@ export async function onRequest(context) {
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
         }
       );
-      if (profRes.ok) {
-        const profRows = await profRes.json().catch(() => []);
-        if (profRows?.[0]?.is_suspended === true) {
-          return respond({ error: 'Your account is suspended and cannot purchase boosts.' }, 403);
-        }
+      const profRows = profRes.ok ? await profRes.json().catch(() => null) : null;
+      if (!Array.isArray(profRows) || !profRows[0]) {
+        return respond({ error: 'Could not confirm account eligibility. Please retry.' }, 503);
+      }
+      if (profRows[0].is_suspended === true) {
+        return respond({ error: 'Your account is suspended and cannot purchase boosts.' }, 403);
       }
     }
 
@@ -314,11 +316,12 @@ export async function onRequest(context) {
         },
       }
     );
-    if (velocityRes.ok) {
-      const recentUserOrders = await velocityRes.json().catch(() => []);
-      if (Array.isArray(recentUserOrders) && recentUserOrders.length >= 8) {
+    const recentUserOrders = velocityRes.ok ? await velocityRes.json().catch(() => null) : null;
+    if (!Array.isArray(recentUserOrders)) {
+      return respond({ error: 'Could not check recent orders. Please retry.' }, 503);
+    }
+    if (recentUserOrders.length >= 8) {
         return respond({ error: 'Too many boost payment attempts. Please wait a few minutes and try again.' }, 429);
-      }
     }
 
     const receipt = `boost_${listingId.slice(0, 8)}_${Date.now()}`;

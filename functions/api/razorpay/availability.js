@@ -1,3 +1,4 @@
+import { checkoutConfigured } from '../../../lib/boostEnvironment.js';
 /**
  * Cloudflare Pages Function: Check Boost Plan Slot Availability by Category
  * GET /api/razorpay/availability?listingId=<uuid>&category=<string>
@@ -49,8 +50,7 @@ export async function onRequestGet(context) {
     return jsonResponse({ ok: true, measured: false, category: category || null, plans });
   };
 
-  if (env.ENABLE_PAID_BOOSTS !== 'true' || !serviceRoleKey ||
-    !String(env.RAZORPAY_KEY_ID || '').trim() || !String(env.RAZORPAY_KEY_SECRET || '').trim()) return unavailable();
+  if (!checkoutConfigured(env, request)) return unavailable();
 
   try {
     const readiness = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_refunds_ready`, {

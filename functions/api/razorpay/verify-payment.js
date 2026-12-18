@@ -1,3 +1,4 @@
+import { boostEnvironmentMatches } from '../../../lib/boostEnvironment.js';
 import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
 
 /**
@@ -123,7 +124,7 @@ export async function onRequest(context) {
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   const serviceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!keyId || !keySecret || !serviceRoleKey) {
+  if (!keyId || !keySecret || !serviceRoleKey || !boostEnvironmentMatches(env, request)) {
     return jsonResponse({ error: 'Payment verification is not configured on the server.' }, 503, request);
   }
 
@@ -224,23 +225,27 @@ export async function onRequest(context) {
       return jsonResponse({ error: 'Unable to confirm payment status with Razorpay. Please retry shortly.' }, 502, request);
     }
     let rzpPayment = await rzpPayRes.json().catch(() => null);
-    if (!rzpPayment || rzpPayment.id !== paymentId || rzpPayment.order_id !== orderId) {
-      return jsonResponse({ error: 'Razorpay payment does not match this order' }, 400, request);
-    }
-    if (
-      String(rzpPayment.currency || '').toUpperCase() !== 'INR' ||
-      Number(rzpPayment.amount) !== Number(order.amount_paise)
-    ) {
-      return jsonResponse({ error: 'Payment amount or currency mismatch' }, 400, request);
-    }
-    if (Number(rzpPayment.amount_refunded || 0) > 0 || String(rzpPayment.status || '').toLowerCase() === 'refunded') {
-      const fullyRefunded = String(rzpPayment.status).toLowerCase() === 'refunded' &&
-        Number(rzpPayment.amount_refunded) === Number(order.amount_paise);
-      return jsonResponse({
-        error: fullyRefunded ? 'This payment was refunded.' : 'This payment has a refund in progress.',
-        refundState: fullyRefunded ? 'refunded' : 'submitted',
-      }, 409, request);
-    }
+    const validatePayment = payment => {
+      if (!payment || payment.id !== paymentId || payment.order_id !== orderId) {
+        return jsonResponse({ error: 'Razorpay payment does not match this order' }, 400, request);
+      }
+      if (
+        String(payment.currency || '').toUpperCase() !== 'INR' ||
+        Number(payment.amount) !== Number(order.amount_paise)
+      ) {
+        return jsonResponse({ error: 'Payment amount or currency mismatch' }, 400, request);
+      }
+      if (Number(payment.amount_refunded || 0) > 0 || String(payment.status || '').toLowerCase() === 'refunded') {
+        const fullyRefunded = String(payment.status).toLowerCase() === 'refunded' &&
+          Number(payment.amount_refunded) === Number(order.amount_paise);
+        return jsonResponse({
+          error: fullyRefunded ? 'This payment was refunded.' : 'This payment has a refund in progress.',
+          refundState: fullyRefunded ? 'refunded' : 'submitted',
+        }, 409, request);
+      }
+    };
+    const initialError = validatePayment(rzpPayment);
+    if (initialError) return initialError;
     if (String(rzpPayment.status || '').toLowerCase() === 'authorized') {
       const capRes = await fetchWithTimeout(
         `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`,
@@ -268,6 +273,8 @@ export async function onRequest(context) {
           if (latest?.status) rzpPayment = latest;
         }
       }
+      const captureError = validatePayment(rzpPayment);
+      if (captureError) return captureError;
     }
     if (String(rzpPayment.status || '').toLowerCase() !== 'captured') {
       return jsonResponse({ error: 'Payment has not been captured yet. Please retry in a few seconds.' }, 402, request);
