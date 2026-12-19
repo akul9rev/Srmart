@@ -11,7 +11,6 @@ function isRunningStandalone() {
   const isDisplayStandalone = 
     window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: minimal-ui)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
     window.matchMedia('(display-mode: window-controls-overlay)').matches;
   if (isDisplayStandalone) return true;
 
@@ -125,7 +124,8 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
   }, [eligible]);
 
   // Keep manual install help available in mobile browsers even if an app is detected.
-  if (standalone || (installed && !isAppView)) return null;
+  if ((standalone || installed) && !isAppView) return null;
+  const installedHere = standalone || installed;
   const guide = appleMobile
     ? 'Open SRMART in Safari, tap Share, then Add to Home Screen.'
     : 'Open your browser menu and look for Install app or Add to Home screen. If neither appears, try Chrome or Edge.';
@@ -155,13 +155,14 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     <>
     {showFooter && (
       <div ref={footerRef} className="relative">
-        <button type="button" onClick={() => install('footer')} disabled={busy}
-          aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
+        <button type="button" onClick={() => install('footer')} disabled={busy || installedHere}
+          aria-label={installedHere ? 'SRMART is installed' : 'Install SRMART'}
+          aria-expanded={deferredPrompt || installedHere ? undefined : showGuide === 'footer'}
           className={`inline-flex min-h-11 items-center gap-1.5 font-unica uppercase tracking-wider focus-visible:outline focus-visible:outline-offset-2 ${isAppView ? "rounded-full bg-[#70D100] px-3 text-sm font-bold text-black" : "text-lg text-[#70D100] hover:text-white"}`}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
-          Install
+          {installedHere ? 'Installed' : 'Install'}
         </button>
         {showGuide === 'footer' && !deferredPrompt && (
           <p role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-[#10120f] p-3 font-sans text-sm text-white shadow-lg">{guide}</p>
