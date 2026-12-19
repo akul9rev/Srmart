@@ -14,14 +14,13 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
-import { disableDeviceChatPush, getDeviceChatPushEnabled, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
+import { disableDeviceChatPush, getDeviceChatPushEnabled, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
 import { rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
 import { isAppViewDevice, useIsAppView } from '../utils/deviceDetection';
 import {
   getNotificationPrefs,
-  updateNotificationPrefs,
   isConversationMuted,
   toggleMuteConversation,
 } from '../utils/notificationPrefs';
@@ -383,23 +382,59 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [chatPushStatus, setChatPushStatus] = useState('');
 
   useEffect(() => {
-    if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id) return;
+    if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id || savingChatPush) return;
     let active = true;
-    setChatPushEnabled(null);
-    setChatPushStatus('');
-    getDeviceChatPushEnabled(currentUser.id).then((enabled) => {
-      if (active) setChatPushEnabled(enabled);
-    }).catch(() => {
-      if (active) setChatPushStatus('Could not load the setting. Close and reopen notification settings to retry.');
-    });
-    return () => { active = false; };
-  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id]);
+    let latestCheck = 0;
+    let permissionStatus;
+    const refresh = async () => {
+      const check = ++latestCheck;
+      const permission = getPushPermissionState();
+      if (permission !== 'granted') {
+        setChatPushEnabled(false);
+        if (permission !== 'default') setChatPushStatus(getPushSetupMessage(permission));
+        else setChatPushStatus(status => status === getPushSetupMessage('denied') ? '' : status);
+        return;
+      }
+      try {
+        const enabled = await getDeviceChatPushEnabled(currentUser.id);
+        if (!active || check !== latestCheck) return;
+        const currentPermission = getPushPermissionState();
+        setChatPushEnabled(currentPermission === 'granted' && enabled);
+        setChatPushStatus(currentPermission === 'denied' ? getPushSetupMessage(currentPermission) : '');
+      } catch {
+        if (active && check === latestCheck) {
+          setChatPushEnabled(null);
+          setChatPushStatus('Could not load the setting. Close and reopen notification settings to retry.');
+        }
+      }
+    };
+    const refreshWhenVisible = () => { if (!document.hidden) void refresh(); };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    navigator.permissions?.query?.({ name: 'notifications' }).then(status => {
+      if (!active) return;
+      permissionStatus = status;
+      permissionStatus.addEventListener('change', refresh);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      permissionStatus?.removeEventListener('change', refresh);
+    };
+  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush]);
 
   const handleChatPushToggle = async () => {
     if (savingChatPush || chatPushEnabled === null || !currentUser?.id) return;
     setSavingChatPush(true);
     setChatPushStatus('');
     try {
+      if (getPushPermissionState() === 'denied') {
+        setChatPushEnabled(false);
+        setChatPushStatus(getPushSetupMessage('denied'));
+        return;
+      }
       if (chatPushEnabled) {
         if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
         setChatPushEnabled(false);
@@ -4255,7 +4290,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     type="button"
                     onClick={() => setShowNotifSettings((prev) => !prev)}
                     className={`inline-flex items-center justify-center w-10 h-10 p-0 rounded-full transition-colors cursor-pointer flex-shrink-0 ${
-                      showNotifSettings || notifPrefs.quietHoursEnabled || notifPrefs.hidePreviewOnLockScreen
+                      showNotifSettings
                         ? 'text-[#70D100] bg-[#70D100]/15 hover:bg-[#70D100]/25'
                         : 'text-white/50 hover:text-white hover:bg-white/10'
                     }`}
@@ -4352,7 +4387,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               </div>
             )}
 
-            {/* NOTIFICATION PREFERENCES PANEL (Quiet Hours + Lock-Screen Privacy) */}
+            {/* CHAT NOTIFICATIONS */}
             {!currentConvId && showNotifSettings && (
               <div className="px-4 py-3 bg-[#151812] border-b border-white/10 space-y-2.5 text-xs flex-shrink-0">
                 <div className="flex items-center justify-between gap-2">
@@ -4368,86 +4403,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   </button>
                 </div>
                 {chatPushStatus && <p role="status" className="text-[11px] text-amber-200">{chatPushStatus}</p>}
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-white">Hide preview on lock screen</div>
-                    <div className="text-[11px] text-white/50">Keep message text &amp; sender private</div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-label="Hide preview on lock screen"
-                    aria-checked={notifPrefs.hidePreviewOnLockScreen}
-                    onClick={() => {
-                      const next = updateNotificationPrefs({
-                        hidePreviewOnLockScreen: !notifPrefs.hidePreviewOnLockScreen,
-                      });
-                      setNotifPrefs(next);
-                    }}
-                    className={`w-10 h-[22px] shrink-0 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
-                      notifPrefs.hidePreviewOnLockScreen ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
-                    }`}
-                  >
-                    <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-white">Quiet hours</div>
-                    <div className="text-[11px] text-white/50">Silent notifications without sound</div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-label="Quiet hours"
-                    aria-checked={notifPrefs.quietHoursEnabled}
-                    onClick={() => {
-                      const next = updateNotificationPrefs({
-                        quietHoursEnabled: !notifPrefs.quietHoursEnabled,
-                      });
-                      setNotifPrefs(next);
-                    }}
-                    className={`w-10 h-[22px] shrink-0 rounded-full transition-colors p-0.5 cursor-pointer flex items-center ${
-                      notifPrefs.quietHoursEnabled ? 'bg-[#70D100] justify-end' : 'bg-white/20 justify-start'
-                    }`}
-                  >
-                    <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
-                  </button>
-                </div>
-
-                {notifPrefs.quietHoursEnabled && (
-                  <div className="flex items-center gap-2 pt-0.5 text-[11px] text-white/75">
-                    <span>From</span>
-                    <select
-                      aria-label="Quiet hours start"
-                      value={notifPrefs.quietStartHour}
-                      onChange={(e) => {
-                        const next = updateNotificationPrefs({ quietStartHour: Number(e.target.value) });
-                        setNotifPrefs(next);
-                      }}
-                      className="bg-black/60 border border-white/15 rounded-lg px-2 py-1 text-white"
-                    >
-                      {Array.from({ length: 24 }, (_, h) => (
-                        <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
-                      ))}
-                    </select>
-                    <span>to</span>
-                    <select
-                      aria-label="Quiet hours end"
-                      value={notifPrefs.quietEndHour}
-                      onChange={(e) => {
-                        const next = updateNotificationPrefs({ quietEndHour: Number(e.target.value) });
-                        setNotifPrefs(next);
-                      }}
-                      className="bg-black/60 border border-white/15 rounded-lg px-2 py-1 text-white"
-                    >
-                      {Array.from({ length: 24 }, (_, h) => (
-                        <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
             )}
 

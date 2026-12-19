@@ -5,32 +5,11 @@ const NOTIF_PREFS_URL = '/__notif_prefs.json';
 const COMBINED_CHAT_TAG = 'srmart-chat-inbox';
 const seenPushKeys = new Set();
 
-function formatCombinedChatNotification(convCounts, hidePreview = false) {
-  const entries = Object.values(convCounts || {});
-  const totalMsgs = entries.reduce((sum, e) => sum + (Number(e?.count) || 1), 0);
-  const uniquePeople = new Set(entries.map((e) => String(e?.senderName || 'Student').toLowerCase())).size || entries.length;
-  if (hidePreview) {
-    return {
-      title: totalMsgs > 1 ? 'New messages on SRMART' : 'New message on SRMART',
-      body: totalMsgs > 1 ? `${totalMsgs} new messages. Tap to open.` : 'You have a new message. Tap to open.',
-    };
-  }
-  if (uniquePeople <= 1) {
-    const onlySender = entries[0]?.senderName || 'Student';
-    if (totalMsgs <= 1) {
-      return {
-        title: 'New message on SRMART',
-        body: `${onlySender} sent you a message`,
-      };
-    }
-    return {
-      title: `New messages from ${onlySender}`,
-      body: `${totalMsgs} new messages from ${onlySender}`,
-    };
-  }
+function formatCombinedChatNotification(convCounts) {
+  const total = Object.values(convCounts || {}).reduce((sum, entry) => sum + (Number(entry?.count) || 1), 0);
   return {
-    title: 'New messages on SRMART',
-    body: `${totalMsgs} new messages from ${uniquePeople} people`,
+    title: total > 1 ? 'New messages on SRMART' : 'New message on SRMART',
+    body: total > 1 ? `${total} new messages. Tap to open.` : 'You have a new message. Tap to open.',
   };
 }
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
@@ -230,7 +209,7 @@ self.addEventListener('message', (event) => {
             if (remainingIds.length === 0) {
               n.close();
             } else {
-              const formatted = formatCombinedChatNotification(convCounts, Boolean(n?.data?.hidePreview));
+              const formatted = formatCombinedChatNotification(convCounts);
               const nextUrl = remainingIds.length === 1
                 ? `/?openChat=${encodeURIComponent(remainingIds[0])}`
                 : '/?openChat=inbox';
@@ -242,7 +221,7 @@ self.addEventListener('message', (event) => {
                 renotify: false,
                 silent: true,
                 data: {
-                  ...n.data,
+                  lastAudibleAt: n.data?.lastAudibleAt,
                   url: nextUrl,
                   conversationId: remainingIds.length === 1 ? remainingIds[0] : '',
                   convCounts,
@@ -473,8 +452,6 @@ self.addEventListener('push', (event) => {
       const listingId = data.listingId ? String(data.listingId) : '';
       const messageId = data.messageId ? String(data.messageId) : '';
       const sentAt = Number(data.sentAt || 0);
-      const actionToken = data.actionToken ? String(data.actionToken) : '';
-      const showQuickReplyActions = Boolean(data.showQuickReplyActions && actionToken);
       const title = String(data.title || 'New message on SRMART').slice(0, 80);
       const body = String(data.body || 'Tap to view buyer message').slice(0, 140);
       const senderName = String(data.senderName || title.split(' · ')[0] || 'SRMART Student').trim().slice(0, 50);
@@ -500,12 +477,8 @@ self.addEventListener('push', (event) => {
         }
       }
 
-      // Load user notification preferences (quiet hours, lock-screen privacy, muted conversations)
+      // Load muted and spam conversations for this device.
       let prefs = {
-        quietHoursEnabled: false,
-        quietStartHour: 22,
-        quietEndHour: 7,
-        hidePreviewOnLockScreen: false,
         mutedConvIds: [],
       };
       try {
@@ -571,19 +544,6 @@ self.addEventListener('push', (event) => {
       let lastAudibleAt = Date.now();
       let resolvedUrl = targetUrl;
       let resolvedConvId = conversationId;
-      let allowQuickActions = showQuickReplyActions;
-
-      // Quiet hours check (local device hour)
-      let inQuietHours = false;
-      if (prefs.quietHoursEnabled) {
-        const h = new Date().getHours();
-        const s = Number(prefs.quietStartHour);
-        const e = Number(prefs.quietEndHour);
-        if (s !== e) {
-          inQuietHours = s < e ? (h >= s && h < e) : (h >= s || h < e);
-        }
-      }
-      const hidePreview = Boolean(prefs.hidePreviewOnLockScreen);
 
       if (conversationId) {
         try {
@@ -593,7 +553,7 @@ self.addEventListener('push', (event) => {
             convCounts = { ...(prevNotif?.data?.convCounts || {}) };
             const prevLastAudibleAt = Number(prevNotif?.data?.lastAudibleAt || prevNotif?.data?.lastAt || 0);
             withinSoundCooldown = prevLastAudibleAt > 0 && (Date.now() - prevLastAudibleAt) < 60000;
-            if (withinSoundCooldown || inQuietHours) {
+            if (withinSoundCooldown) {
               lastAudibleAt = prevLastAudibleAt;
             }
           }
@@ -601,33 +561,27 @@ self.addEventListener('push', (event) => {
           // Fallback to fresh notification
         }
 
-        const prevEntry = convCounts[conversationId] || { count: 0, senderName, itemTitle };
+        const previousCount = Number(convCounts[conversationId]?.count) || 0;
         convCounts[conversationId] = {
-          count: (Number(prevEntry.count) || 0) + 1,
-          senderName: senderName || prevEntry.senderName || 'Student',
-          itemTitle: itemTitle || prevEntry.itemTitle || 'Campus Item',
+          count: previousCount + 1,
         };
         const convIds = Object.keys(convCounts);
         nextCount = Object.values(convCounts).reduce((sum, e) => sum + (Number(e?.count) || 1), 0);
 
-        const formatted = formatCombinedChatNotification(convCounts, hidePreview);
+        const formatted = formatCombinedChatNotification(convCounts);
         finalTitle = formatted.title;
         finalBody = formatted.body;
 
         if (convIds.length > 1) {
           resolvedUrl = '/?openChat=inbox';
           resolvedConvId = '';
-          allowQuickActions = false;
         } else {
           resolvedUrl = `/?openChat=${encodeURIComponent(conversationId)}`;
           resolvedConvId = conversationId;
         }
-      } else if (hidePreview) {
-        finalTitle = 'New notification on SRMART';
-        finalBody = 'Tap to open SRMART.';
       }
 
-      const shouldPlaySound = !inQuietHours && !withinSoundCooldown;
+      const shouldPlaySound = !withinSoundCooldown;
       if (shouldPlaySound) {
         lastAudibleAt = Date.now();
       }
@@ -644,23 +598,12 @@ self.addEventListener('push', (event) => {
           url: resolvedUrl,
           conversationId: resolvedConvId,
           listingId,
-          actionToken: hidePreview || !allowQuickActions ? undefined : actionToken,
-          senderName,
-          itemTitle,
           convCounts,
-          hidePreview,
           count: nextCount,
           lastAt: Date.now(),
           lastAudibleAt,
         },
       };
-
-      if (allowQuickActions && !hidePreview) {
-        notifOptions.actions = [
-          { action: 'status_available', title: 'Available' },
-          { action: 'status_sold', title: 'Sold' },
-        ];
-      }
 
       await self.registration.showNotification(finalTitle, notifOptions);
     })()
