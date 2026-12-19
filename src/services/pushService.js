@@ -38,6 +38,13 @@ export function getPushPermissionState() {
   return Notification.permission; // 'default' | 'granted' | 'denied'
 }
 
+export function combinePushPermission(sitePermission, reportedPermission) {
+  if (sitePermission === 'unsupported') return sitePermission;
+  if (sitePermission === 'denied' || reportedPermission === 'denied') return 'denied';
+  if (sitePermission === 'default' || reportedPermission === 'prompt') return 'default';
+  return sitePermission;
+}
+
 export function isIOSBrowserWithoutInstall() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const ua = (navigator.userAgent || '').toLowerCase();
@@ -211,7 +218,7 @@ export async function disableDeviceChatPush(userId) {
 
 export function getPushSetupMessage(reason) {
   if (isIOSBrowserWithoutInstall()) return 'Add SRMART to your Home Screen, then open the app to enable notifications.';
-  if (reason === 'denied') return 'Allow notifications in your browser’s site settings, then try again.';
+  if (reason === 'denied') return 'Notifications are blocked. Check your phone’s notification settings and SRMART’s site permissions.';
   if (reason === 'permission_changed') return 'Notifications were turned off. Allow them in your browser’s site settings and try again.';
   if (reason === 'unsupported') return 'Push notifications are unavailable in this browser.';
   if (reason === 'dismissed') return 'Allow notifications in the browser prompt to continue.';
