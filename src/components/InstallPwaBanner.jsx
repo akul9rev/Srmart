@@ -6,6 +6,8 @@ import React, { useState, useEffect } from 'react';
  */
 function isRunningStandalone() {
   if (typeof window === 'undefined') return false;
+  if (window.navigator.standalone === true) return true;
+  if (typeof window.matchMedia !== 'function') return false;
 
   // 1. Check all standalone display modes (Android WebAPK, Chrome standalone, minimal-ui)
   const isDisplayStandalone = 
@@ -13,9 +15,6 @@ function isRunningStandalone() {
     window.matchMedia('(display-mode: minimal-ui)').matches ||
     window.matchMedia('(display-mode: window-controls-overlay)').matches;
   if (isDisplayStandalone) return true;
-
-  // 2. iOS Safari standalone home screen bookmark
-  if (window.navigator && window.navigator.standalone === true) return true;
 
   // Links opened from other Android apps can still be ordinary browser tabs.
   return false;
@@ -77,7 +76,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     window.addEventListener('pwa-installed', onInstalled);
     refresh();
     if (typeof navigator.getInstalledRelatedApps === 'function') {
-      navigator.getInstalledRelatedApps().then(apps => {
+      Promise.resolve().then(() => navigator.getInstalledRelatedApps()).then(apps => {
         if (apps.some(app => app.platform === 'webapp' && app.url && new URL(app.url, location.href).origin === location.origin)) onInstalled();
       }).catch(() => {});
     }

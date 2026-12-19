@@ -486,13 +486,15 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
       {!isAuthPage && (
         <Footer currentPath={currentPath} onNavigate={navigate} isAppView={isAppView}>
           {(isAppView || ['/', '', '/browse'].includes(cleanPath)) && !isPasswordRecoveryMode && (
-            <Suspense fallback={null}>
-              <InstallPwaBanner
-                isAppView={isAppView}
-                showFooter={isAppView || !cleanPath || cleanPath === '/'}
-                allowFloating={!isChatDrawerOpen && !isAppInitializing && ['/', '', '/browse'].includes(cleanPath)}
-              />
-            </Suspense>
+            <ErrorBoundary renderFallback={() => null}>
+              <Suspense fallback={null}>
+                <InstallPwaBanner
+                  isAppView={isAppView}
+                  showFooter={isAppView || !cleanPath || cleanPath === '/'}
+                  allowFloating={!isChatDrawerOpen && !isAppInitializing && ['/', '', '/browse'].includes(cleanPath)}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
         </Footer>
       )}
