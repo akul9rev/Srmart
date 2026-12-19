@@ -83,9 +83,18 @@ export function useSEO({
     const metaKeywords = keywords || 'srm mart, srmart, srm marketplace, srm market, srm campus marketplace, srm, srm chennai, srmist kattankulathur, srm ktr marketplace, srm ktr, srm student marketplace, srm used cycles, srm lab coat, srm scientific calculator, srm casio fx-991cw, srm engineering books, srm hostel items, buy and sell srm';
     setMetaTag('meta[name="keywords"]', 'content', metaKeywords);
 
-    // 3. Canonical URL
-    const cleanPath = (canonicalPath || '/').split('?')[0];
-    const canonicalUrl = `${BASE_URL}${cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '')}`;
+    // 3. Canonical URL (preserve allowlisted ?category= on /browse, drop noisy/tracking params)
+    const [rawPath = '/', rawQuery = ''] = String(canonicalPath || '/').split('?');
+    const normalizedPath = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
+    let canonicalQuery = '';
+    if (normalizedPath === '/browse' && rawQuery) {
+      const params = new URLSearchParams(rawQuery);
+      const category = params.get('category');
+      if (category && category.trim() && category.trim().toLowerCase() !== 'all') {
+        canonicalQuery = `?category=${encodeURIComponent(category.trim())}`;
+      }
+    }
+    const canonicalUrl = `${BASE_URL}${normalizedPath}${canonicalQuery}`;
     setCanonical(canonicalUrl);
 
     // 4. Robots Directives (Strict noindex on private routes)

@@ -3,25 +3,109 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://srmart.pages.dev/</loc>
-    <lastmod>2026-10-16</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://srmart.pages.dev/images/og-preview.png</image:loc>
-      <image:title>Srmart — SRM Student Campus Marketplace Chennai</image:title>
-      <image:caption>The #1 verified campus marketplace for SRM students in Kattankulathur, Ramapuram, and Vadapalani Chennai</image:caption>
+      <image:title>SRMART — SRM Student Campus Marketplace Chennai</image:title>
+      <image:caption>The verified peer-to-peer campus marketplace for SRM students in Kattankulathur, Ramapuram, and Vadapalani Chennai</image:caption>
     </image:image>
   </url>
   <url>
     <loc>https://srmart.pages.dev/browse</loc>
-    <lastmod>2026-10-16</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://srmart.pages.dev/browse?category=Flat%20Deals</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Lab%20%26%20Uniforms</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Projects</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Calculators</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Bike%20%26%20Scooty</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Furniture</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Hostel%20Essentials</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Flat%20Essentials</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Books</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/browse?category=Electronics</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://srmart.pages.dev/process</loc>
-    <lastmod>2026-10-16</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/contact</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/privacy</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/terms</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://srmart.pages.dev/refund-policy</loc>
+    <lastmod>2026-12-20</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
   </url>
 </urlset>
