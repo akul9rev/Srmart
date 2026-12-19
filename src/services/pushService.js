@@ -41,8 +41,20 @@ export function getPushPermissionState() {
 export function combinePushPermission(sitePermission, reportedPermission) {
   if (sitePermission === 'unsupported') return sitePermission;
   if (sitePermission === 'denied' || reportedPermission === 'denied') return 'denied';
-  if (sitePermission === 'default' || reportedPermission === 'prompt') return 'default';
+  if (sitePermission === 'default' || reportedPermission === 'prompt' || reportedPermission === 'default') return 'default';
   return sitePermission;
+}
+
+export async function getDevicePushPermission(sitePermission = getPushPermissionState()) {
+  if (sitePermission !== 'granted') return sitePermission;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    const state = await registration?.pushManager?.permissionState?.({ userVisibleOnly: true });
+    return combinePushPermission(getPushPermissionState(), state);
+  } catch {
+    // Some browsers only expose the site's notification permission.
+    return getPushPermissionState();
+  }
 }
 
 export function isIOSBrowserWithoutInstall() {
@@ -150,7 +162,7 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     return { ok: false, reason: 'sw_unavailable' };
   }
 
-  if (Notification.permission !== 'granted') {
+  if (await getDevicePushPermission() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
   let sub = await reg.pushManager.getSubscription();

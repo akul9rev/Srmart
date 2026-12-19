@@ -14,7 +14,7 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
-import { combinePushPermission, disableDeviceChatPush, getDeviceChatPushEnabled, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
+import { combinePushPermission, disableDeviceChatPush, getDeviceChatPushEnabled, getDevicePushPermission, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
 import { rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
@@ -390,7 +390,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     let permissionStatus;
     const refresh = async () => {
       const check = ++latestCheck;
-      const permission = readChatPermission();
+      const devicePermission = await getDevicePushPermission(readChatPermission());
+      if (!active || check !== latestCheck) return;
+      const permission = combinePushPermission(readChatPermission(), devicePermission);
       if (permission !== 'granted') {
         setChatPushEnabled(false);
         if (permission !== 'default') setChatPushStatus(getPushSetupMessage(permission));
@@ -447,7 +449,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       } else {
         const result = await subscribeToPushNotifications(currentUser.id, { enableChat: true });
         if (result.ok) {
-          const permission = readChatPermission();
+          const permission = await getDevicePushPermission(readChatPermission());
           setChatPushEnabled(permission === 'granted');
           if (permission === 'denied') setChatPushStatus(getPushSetupMessage(permission));
         } else setChatPushStatus(getPushSetupMessage(result.reason));
@@ -4402,7 +4404,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-white">Chat notifications</div>
-                    <div className="text-[11px] text-white/50">All chats on this device. Phone settings also control delivery.</div>
+                    <div className="text-[11px] text-white/50">SRMART alerts for all chats on this device. Delivery requires phone notifications too.</div>
                   </div>
                   <button type="button" role="switch" aria-label="Chat notifications"
                     aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
