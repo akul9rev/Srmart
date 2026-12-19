@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect } from 'react';
 
 /**
@@ -164,23 +165,21 @@ export default function InstallPwaBanner({ isAppView, home }) {
   return (
     <>
     {home && (
-      <section ref={footerRef} aria-label="Get the SRMART app" className="bg-[#0b0d10] px-4 py-5 text-white">
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <img src="/images/pwa-192x192.png" alt="" width="44" height="44" className="shrink-0 rounded-xl ring-1 ring-white/15" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Get the SRMART app</p>
-            <p className="mt-0.5 text-xs text-white/65">Open SRMART in one tap.</p>
-          </div>
-          <button type="button" onClick={() => install('footer')} disabled={busy}
-            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
-            className="min-h-11 shrink-0 rounded-full bg-[#70D100] px-5 text-sm font-bold text-black hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white">
-            Install
-          </button>
-        </div>
-        {showGuide === 'footer' && !deferredPrompt && <p role="status" className="mx-auto mt-3 max-w-md text-sm text-white/80">{guide}</p>}
-      </section>
+      <div ref={footerRef} className="relative">
+        <button type="button" onClick={() => install('footer')} disabled={busy}
+          aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
+          className="inline-flex min-h-11 items-center gap-1.5 font-unica text-sm uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 md:text-lg">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+          </svg>
+          Install
+        </button>
+        {showGuide === 'footer' && !deferredPrompt && (
+          <p role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-[#10120f] p-3 font-sans text-sm text-white shadow-lg">{guide}</p>
+        )}
+      </div>
     )}
-    {eligible && visible && (
+    {eligible && visible && createPortal(
     <aside aria-label="Install SRMART" className={`fixed z-30 inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] motion-safe:animate-fadeIn ${isAppView ? '' : 'md:left-6 md:right-auto md:bottom-6 md:w-96'}`}>
       <div className="mx-auto max-w-md rounded-2xl border border-[#70D100]/30 bg-[#10120f] p-2 text-white shadow-xl sm:p-3">
         <div className="flex items-center gap-2 sm:gap-3">
@@ -208,7 +207,7 @@ export default function InstallPwaBanner({ isAppView, home }) {
         </p>
       )}
       </div>
-    </aside>
+    </aside>, document.body
     )}
     </>
   );
