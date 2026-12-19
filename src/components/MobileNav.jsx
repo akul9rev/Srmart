@@ -168,9 +168,9 @@ export default function MobileNav({ currentPath, onNavigate, isProductPage = fal
             <button
               key={item.id}
               onPointerDown={() => preloadRoute('/messages')}
-              onClick={() => afterChatHistorySettles(toggleChatDrawer)}
+              onClick={() => afterChatHistorySettles(() => toggleChatDrawer(true))}
               className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 touch-manipulation transition-colors ${isChatDrawerOpen ? 'text-[#70D100]' : 'text-white/70'}`}
-              aria-label={isChatDrawerOpen ? 'Close messages' : 'Open messages'}
+              aria-label="Open messages"
               aria-expanded={isChatDrawerOpen}
             >
               {item.icon()}

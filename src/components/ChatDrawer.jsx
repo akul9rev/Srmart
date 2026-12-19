@@ -2,6 +2,7 @@ import { ArrowLeft, Bell, BellOff, RefreshCw, ShieldAlert, X } from 'lucide-reac
 import PrivateChatPhoto from './PrivateChatPhoto';
 import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, startUnreadBannerDismissal, isUnreadMarkerVisible } from '../utils/chatUnread';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
 import { generateUUID } from '../utils/uuid';
@@ -420,9 +421,14 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     const deltaY = touch ? touch.clientY - drawerDragStartYRef.current : drawerDragYRef.current;
     const deltaX = touch ? Math.abs(touch.clientX - drawerDragStartXRef.current) : 0;
     const elapsed = Math.max(1, Date.now() - drawerDragStartTimeRef.current);
-    resetDrawerDrag();
     if (deltaY > deltaX && (deltaY >= 90 || (deltaY >= 40 && deltaY / elapsed > 0.45))) {
-      handleClose();
+      // Release the backdrop before the next touch can hit the bottom nav.
+      flushSync(() => {
+        resetDrawerDrag();
+        handleClose();
+      });
+    } else {
+      resetDrawerDrag();
     }
   };
 
@@ -2974,7 +2980,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     } else if (!isChatDrawerOpen && wasDrawerOpenRef.current) {
       const returnTarget = lastDrawerTriggerRef.current;
       lastDrawerTriggerRef.current = null;
-      setTimeout(() => {
+      focusTimer = setTimeout(() => {
         if (returnTarget && returnTarget.isConnected && returnTarget.offsetParent !== null && typeof returnTarget.focus === 'function') {
           returnTarget.focus({ preventScroll: true });
         } else if (openMessagesBtnRef.current && openMessagesBtnRef.current.offsetParent !== null) {

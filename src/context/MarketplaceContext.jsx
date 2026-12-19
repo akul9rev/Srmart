@@ -5354,9 +5354,10 @@ export function MarketplaceProvider({ children }) {
     setTimeout(forceScrollTop, 120);
   };
   const closeAuthModal = () => setIsAuthModalOpen(false);
-  const toggleChatDrawer = () => {
+  const toggleChatDrawer = (forceOpen) => {
     setIsChatDrawerOpen((prev) => {
-      const willBeOpen = !prev;
+      const willBeOpen = forceOpen === true || !prev;
+      if (willBeOpen === prev) return prev;
       if (!willBeOpen) {
         setActiveConversationId(null);
         setActiveChatProduct(null);
