@@ -4,9 +4,10 @@ import { isGoogleAvatar } from '../utils/avatarUtils';
 import { getOptimizedImageUrl } from '../utils/cdnUtils';
 import { preloadRoute } from '../App';
 import { useIsAppView } from '../utils/deviceDetection';
+import { afterChatHistorySettles } from '../utils/chatDrawerHistory';
 
 export default function MobileNav({ currentPath, onNavigate, isProductPage = false }) {
-  const { unreadUsersCount, unreadConversationsCount, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
+  const { unreadUsersCount, unreadConversationsCount, isChatDrawerOpen, toggleChatDrawer, currentUser, setSelectedCategory } = useMarketplace();
   const isAppView = useIsAppView();
   const unreadCount = (unreadUsersCount !== undefined ? unreadUsersCount : unreadConversationsCount) || 0;
 
@@ -111,6 +112,10 @@ export default function MobileNav({ currentPath, onNavigate, isProductPage = fal
 
   const handleNav = (path, e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    afterChatHistorySettles(() => navigateTo(path));
+  };
+
+  const navigateTo = (path) => {
     if (path === '/browse') {
       setSelectedCategory?.('All');
       try {
@@ -147,7 +152,7 @@ export default function MobileNav({ currentPath, onNavigate, isProductPage = fal
             <button
               key={item.id}
               onClick={(e) => handleNav(item.path, e)}
-              className="flex flex-col items-center justify-center text-center cursor-pointer group"
+              className="flex flex-col items-center justify-center text-center cursor-pointer touch-manipulation group"
               aria-label="Sell an item"
             >
               {item.icon()}
@@ -163,12 +168,13 @@ export default function MobileNav({ currentPath, onNavigate, isProductPage = fal
             <button
               key={item.id}
               onPointerDown={() => preloadRoute('/messages')}
-              onClick={toggleChatDrawer}
-              className="flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 text-white/70 hover:text-[#70D100] transition-colors"
-              aria-label="Open messages"
+              onClick={() => afterChatHistorySettles(toggleChatDrawer)}
+              className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 touch-manipulation transition-colors ${isChatDrawerOpen ? 'text-[#70D100]' : 'text-white/70'}`}
+              aria-label={isChatDrawerOpen ? 'Close messages' : 'Open messages'}
+              aria-expanded={isChatDrawerOpen}
             >
               {item.icon()}
-              <span className="text-[10px] font-medium text-white/70 hover:text-[#70D100] font-unica tracking-wider mt-1">
+              <span className="text-[10px] font-medium font-unica tracking-wider mt-1">
                 {item.label}
               </span>
             </button>
@@ -205,7 +211,7 @@ export default function MobileNav({ currentPath, onNavigate, isProductPage = fal
               }
               handleNav(item.path, e);
             }}
-            className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 transition-colors ${
+            className={`flex flex-col items-center justify-center text-center cursor-pointer py-1 px-3 touch-manipulation transition-colors ${
               isActive ? 'text-[#70D100]' : 'text-white/60 hover:text-white'
             }`}
           >

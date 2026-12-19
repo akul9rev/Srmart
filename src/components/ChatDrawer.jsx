@@ -13,6 +13,7 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
+import { rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
 import { isAppViewDevice, useIsAppView } from '../utils/deviceDetection';
@@ -383,6 +384,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   // Mobile swipe-down-from-tip to dismiss drawer
   const [drawerDragY, setDrawerDragY] = useState(0);
+  const drawerDragYRef = useRef(0);
   const drawerDragStartYRef = useRef(0);
   const drawerDragStartXRef = useRef(0);
   const drawerDragStartTimeRef = useRef(0);
@@ -393,6 +395,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     drawerDragStartYRef.current = e.touches[0].clientY;
     drawerDragStartXRef.current = e.touches[0].clientX;
     drawerDragStartTimeRef.current = Date.now();
+    drawerDragYRef.current = 0;
     isDrawerDraggingRef.current = true;
   };
 
@@ -400,23 +403,26 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     if (!isDrawerDraggingRef.current || !e.touches?.[0]) return;
     const deltaY = e.touches[0].clientY - drawerDragStartYRef.current;
     const deltaX = Math.abs(e.touches[0].clientX - drawerDragStartXRef.current);
-    if (deltaY > 8 && deltaY > deltaX) {
-      setDrawerDragY(deltaY);
-    } else if (deltaY <= 0) {
-      setDrawerDragY(0);
-    }
+    const distance = deltaY > 8 && deltaY > deltaX ? deltaY : 0;
+    drawerDragYRef.current = distance;
+    setDrawerDragY(distance);
   };
 
-  const handleDrawerTipTouchEnd = () => {
-    if (!isDrawerDraggingRef.current) return;
+  const resetDrawerDrag = () => {
     isDrawerDraggingRef.current = false;
+    drawerDragYRef.current = 0;
+    setDrawerDragY(0);
+  };
+
+  const handleDrawerTipTouchEnd = (e) => {
+    if (!isDrawerDraggingRef.current) return;
+    const touch = e.changedTouches?.[0];
+    const deltaY = touch ? touch.clientY - drawerDragStartYRef.current : drawerDragYRef.current;
+    const deltaX = touch ? Math.abs(touch.clientX - drawerDragStartXRef.current) : 0;
     const elapsed = Math.max(1, Date.now() - drawerDragStartTimeRef.current);
-    const velocity = drawerDragY / elapsed;
-    if (drawerDragY >= 90 || (drawerDragY >= 40 && velocity > 0.45)) {
-      setDrawerDragY(0);
+    resetDrawerDrag();
+    if (deltaY > deltaX && (deltaY >= 90 || (deltaY >= 40 && deltaY / elapsed > 0.45))) {
       handleClose();
-    } else {
-      setDrawerDragY(0);
     }
   };
 
@@ -2708,7 +2714,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         if (count > 0) {
           isNavigatingRef.current = true;
           navigatingUntilRef.current = Date.now() + 250;
-          window.history.go(-count);
+          rewindChatHistory(count);
         } else {
           window.history.replaceState({}, '', window.location.pathname + window.location.search);
         }
@@ -3930,7 +3936,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       chatPushesRef.current = 0;
       isNavigatingRef.current = true;
       navigatingUntilRef.current = Date.now() + 250;
-      window.history.go(-count);
+      rewindChatHistory(count);
     } else if (window.location.hash.includes('chat')) {
       window.history.replaceState({}, '', window.location.pathname + window.location.search);
     }
@@ -4049,7 +4055,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
           onTouchStart={handleDrawerTipTouchStart}
           onTouchMove={handleDrawerTipTouchMove}
           onTouchEnd={handleDrawerTipTouchEnd}
-          onTouchCancel={handleDrawerTipTouchEnd}
+          onTouchCancel={resetDrawerDrag}
           className="sm:hidden flex-shrink-0 flex items-center justify-center pt-2.5 pb-1.5 touch-none select-none cursor-grab active:cursor-grabbing"
         >
           <div className="w-12 h-1.5 bg-white/25 rounded-full" />
@@ -4085,7 +4091,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               onTouchStart={handleDrawerTipTouchStart}
               onTouchMove={handleDrawerTipTouchMove}
               onTouchEnd={handleDrawerTipTouchEnd}
-              onTouchCancel={handleDrawerTipTouchEnd}
+              onTouchCancel={resetDrawerDrag}
               className="px-3.5 sm:px-5 py-2.5 sm:py-4 border-b border-white/10 flex items-center justify-between gap-2 bg-black/60 flex-shrink-0 touch-none sm:touch-auto"
             >
               {currentConvId && currentConv ? (
