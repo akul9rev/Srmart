@@ -168,10 +168,7 @@ export default function InstallPwaBanner({ isAppView, home }) {
       <div ref={footerRef} className="relative">
         <button type="button" onClick={() => install('footer')} disabled={busy}
           aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
-          className="inline-flex min-h-11 items-center gap-1.5 font-unica text-sm uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 md:text-lg">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
-          </svg>
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#70D100] px-4 font-sans text-sm font-bold text-black transition-colors hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white md:px-5">
           Install
         </button>
         {showGuide === 'footer' && !deferredPrompt && (

@@ -95,6 +95,8 @@ export default function Footer({ currentPath, onNavigate, children }) {
               </a>
             </div>
 
+            {!mobile && children}
+
             {/* Minimal Links */}
             <div className="flex flex-wrap items-center gap-4 lg:gap-8 font-unica text-base sm:text-lg text-white/70">
               <a 
@@ -104,7 +106,6 @@ export default function Footer({ currentPath, onNavigate, children }) {
               >
                 Browse
               </a>
-              {!mobile && children}
               <a 
                 href="/publish" 
                 onClick={(e) => handleNav('/publish', e)}
