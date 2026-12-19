@@ -928,4 +928,16 @@ select.text-white:-webkit-autofill {
     text-align: center;
     white-space: nowrap;
   }
+
+  .listing-actions > .listing-action-compact {
+    flex-grow: 0.9;
+    min-width: max-content;
+    padding-inline: 0.25rem;
+  }
+
+  .listing-actions > .listing-action-sold {
+    flex-grow: 1.2;
+    min-width: max-content;
+    padding-inline: 0.25rem;
+  }
 }

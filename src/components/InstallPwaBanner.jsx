@@ -158,7 +158,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
         <button type="button" onClick={() => install('footer')} disabled={busy || installedHere}
           aria-label={installedHere ? 'SRMART is installed' : 'Install SRMART'}
           aria-expanded={deferredPrompt || installedHere ? undefined : showGuide === 'footer'}
-          className={`inline-flex min-h-11 items-center gap-1.5 font-unica uppercase tracking-wider focus-visible:outline focus-visible:outline-offset-2 ${isAppView ? "rounded-full bg-[#70D100] px-3 text-sm font-bold text-black" : "text-lg text-[#70D100] hover:text-white"}`}>
+          className={`inline-flex min-h-11 items-center gap-1.5 font-unica uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 ${isAppView ? 'px-1.5 text-sm' : 'text-lg'}`}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
