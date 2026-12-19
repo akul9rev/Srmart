@@ -335,7 +335,10 @@ for (const [name, verdict, status] of [
   ['missing key', null, 200],
   ['network', null, 200],
   ['safety', null, 200],
-  ['undecided', {}, 502],
+  ['undecided', {}, 200],
+  ['malformed', null, 200],
+  ['provider400', null, 200],
+  ['limit unavailable', null, 503],
 ]) {
   test('new listing: ' + name, async t => {
     const calls = [];
@@ -346,9 +349,11 @@ for (const [name, verdict, status] of [
       const url = new URL(input);
       calls.push(url.pathname);
       if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
-      if (url.pathname.endsWith('/reserve_listing_review')) return Response.json(true);
+      if (url.pathname.endsWith('/reserve_listing_review')) return name === 'limit unavailable' ? new Response(null, { status: 503 }) : Response.json(true);
       if (images.includes(String(input))) return new Response(Uint8Array.of(1), { headers: { 'Content-Type': 'image/webp' } });
       if (url.hostname === 'generativelanguage.googleapis.com') {
+        if (name === 'malformed') return Response.json({ candidates: [{ content: { parts: [{ text: '{' }] } }] });
+        if (name === 'provider400') return new Response(null, { status: 400 });
         if (name === 'network') throw new TypeError('offline');
         if (name === 'quota') return new Response(null, { status: 429 });
         if (name === 'safety') return Response.json({ promptFeedback: { blockReason: 'SAFETY' } });
@@ -364,8 +369,8 @@ for (const [name, verdict, status] of [
     }) });
     const result = await response.json();
     assert.equal(response.status, status, JSON.stringify(result));
-    assert.equal(calls.filter(path => path.endsWith('/publish_checked_listing')).length, ['approved','offline','missing key','network','quota'].includes(name) ? 1 : 0);
-    assert.equal(calls.filter(path => path.includes('/listing-images/')).length, 5);
+    assert.equal(calls.filter(path => path.endsWith('/publish_checked_listing')).length, ['approved','offline','missing key','network','quota','malformed','undecided','provider400'].includes(name) ? 1 : 0);
+    assert.equal(calls.filter(path => path.includes('/listing-images/')).length, name === 'limit unavailable' ? 0 : 5);
     if (verdict?.allowed) assert.equal(result.saved.id, listingId);
     if (verdict?.allowed === false) assert.match(result.reason, /safety check/);
   });

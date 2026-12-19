@@ -69,14 +69,14 @@ export async function checkDailyPostLimit(userId) {
 
 /**
  * Calls Cloudflare Pages Function /api/moderate (Gemini multimodal safety check).
- * Holds the draft when the moderation service cannot return an explicit decision.
+ * Keep uploaded photos if the server may have saved the listing.
  */
 export async function moderateListingWithAI(listingId, submission = null) {
   const retry = submission ? { allowed: false, reason: 'Could not confirm publication. Your draft is here. Check MySpace before retrying.' } : { allowed: false, reason: 'Review did not finish. Your listing is private. Select Retry review in MySpace → My Listings.' };
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData?.session?.access_token;
-    if (!accessToken) return retry;
+    if (!accessToken) return { allowed: false, notPublished: true, reason: 'Sign in again before publishing.' };
     const res = await fetch('/api/moderate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
@@ -85,8 +85,8 @@ export async function moderateListingWithAI(listingId, submission = null) {
     });
     const data = await res.json();
     if (!res.ok) {
-      if (res.status === 401) return { allowed: false, reason: 'Sign in again, then retry review in MySpace.' };
-      if ([403, 404, 409, 422, 429].includes(res.status) && typeof data?.error === 'string') {
+      if (res.status === 401) return { allowed: false, notPublished: true, reason: 'Sign in again and try again.' };
+      if (([400, 403, 404, 409, 413, 422, 429].includes(res.status) || data?.notPublished === true) && typeof data?.error === 'string') {
         return { allowed: false, notPublished: true, reason: data.error };
       }
       return retry;
