@@ -119,6 +119,7 @@ export default function ChatAlertsPrompt({ currentUser, hasEngagement = false, s
   return (
     <div
       role="status"
+      data-chat-alert-prompt=""
       className="fixed top-[72px] sm:top-auto sm:bottom-6 left-3 right-3 sm:left-6 sm:right-auto sm:max-w-[360px] z-40 animate-fadeIn"
     >
       <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex items-center justify-between gap-3 text-white">

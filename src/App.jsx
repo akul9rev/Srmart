@@ -470,9 +470,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           <UserProfileModal onNavigate={navigate} />
         </Suspense>
       </ErrorBoundary>
-      {!isAuthPage && (
+      {['/', '', '/browse'].includes(cleanPath) && !isChatDrawerOpen && !isAppInitializing && !isPasswordRecoveryMode && (
         <Suspense fallback={null}>
-          <InstallPwaBanner />
+          <InstallPwaBanner isAppView={isAppView} />
         </Suspense>
       )}
       {!isAuthPage && currentUser && (

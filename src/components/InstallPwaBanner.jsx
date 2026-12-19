@@ -34,7 +34,15 @@ function isRunningStandalone() {
   return false;
 }
 
-export default function InstallPwaBanner() {
+let shownThisPage = false;
+function suppressed() {
+  if (shownThisPage) return true;
+  try { if (sessionStorage.getItem('srmart_install_shown')) return true; } catch {}
+  try { return Number(localStorage.getItem('srmart_install_hide_until')) > Date.now(); }
+  catch { return false; }
+}
+
+export default function InstallPwaBanner({ isAppView }) {
   const [deferredPrompt, setDeferredPrompt] = useState(() => {
     if (typeof window !== 'undefined' && window.__deferredPwaPrompt) {
       return window.__deferredPwaPrompt;
@@ -42,254 +50,129 @@ export default function InstallPwaBanner() {
     return null;
   });
 
-  // Session-persisted dismissal: if the user closed the banner once, remember across reloads in this session
-  const [isDismissed, setIsDismissed] = useState(() => {
-    try {
-      return sessionStorage.getItem('srmart_pwa_dismissed') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
+  const [installed, setInstalled] = useState(isRunningStandalone);
+  const [showGuide, setShowGuide] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(suppressed);
+  const [visible, setVisible] = useState(false);
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const appleMobile = /iphone|ipad|ipod/i.test(ua) ||
+    (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const safari = appleMobile && /webkit/i.test(ua) && !/crios|fxios|edgios|opios|duckduckgo|gsa/i.test(ua);
+  const eligible = !installed && !dismissed && (Boolean(deferredPrompt) || safari);
 
-  const [isStandalone, setIsStandalone] = useState(() => isRunningStandalone());
-  const [isIOS, setIsIOS] = useState(false);
-  const [isSafari, setIsSafari] = useState(false);
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  function dismiss() {
+    setDismissed(true);
+    try {
+      localStorage.setItem('srmart_install_hide_until', String(Date.now() + 86400000));
+    } catch { /* Storage may be disabled in private browsing. */ }
+  }
 
   useEffect(() => {
-    // If running in installed app, lock out banner completely
-    if (isRunningStandalone()) {
-      setIsStandalone(true);
-      return;
-    }
-
-    // Platform detection
-    const ua = (window.navigator && window.navigator.userAgent) ? window.navigator.userAgent.toLowerCase() : '';
-    const isApple = /iphone|ipad|ipod/.test(ua) || (window.navigator?.platform === 'MacIntel' && window.navigator?.maxTouchPoints > 1);
-    const isWebKit = /webkit/.test(ua);
-    const isExcludedBrowser = /crios|chrome|fxios|edgios|opios|duckduckgo|gsa/.test(ua);
-    const isSafariBrowser = isWebKit && !isExcludedBrowser;
-
-    if (isApple) {
-      setIsIOS(true);
-      if (isSafariBrowser) {
-        setIsSafari(true);
-      }
-    }
-
-    // Check if early head script already captured prompt
-    if (window.__deferredPwaPrompt) {
-      setDeferredPrompt(window.__deferredPwaPrompt);
-    }
-
-    // Check getInstalledRelatedApps API in Chromium to suppress for installed users
-    if (typeof navigator !== 'undefined' && 'getInstalledRelatedApps' in navigator) {
-      navigator.getInstalledRelatedApps().then((apps) => {
-        if (apps && apps.length > 0) {
-          setIsStandalone(true);
-        }
+    // index.html captures the native event even before this component mounts.
+    const refresh = () => setDeferredPrompt(window.__deferredPwaPrompt);
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener('pwa-prompt-available', refresh);
+    window.addEventListener('pwa-installed', onInstalled);
+    refresh();
+    if (typeof navigator.getInstalledRelatedApps === 'function') {
+      navigator.getInstalledRelatedApps().then(apps => {
+        if (apps.some(app => app.platform === 'webapp' && app.url && new URL(app.url).origin === location.origin)) onInstalled();
       }).catch(() => {});
     }
-
-    // Listen to custom event dispatched by early index.html script
-    const handlePromptAvailable = (e) => {
-      if (isRunningStandalone()) return;
-      const promptEvent = e.detail || window.__deferredPwaPrompt;
-      if (promptEvent) {
-        setDeferredPrompt(promptEvent);
-      }
-    };
-
-    const handleBeforeInstall = (e) => {
-      if (isRunningStandalone()) return;
-      e.preventDefault();
-      window.__deferredPwaPrompt = e;
-      try {
-        localStorage.removeItem('srmart_pwa_installed');
-      } catch (err) {}
-      setDeferredPrompt(e);
-    };
-
-    const handleAppInstalled = () => {
-      setIsStandalone(true);
-      setIsDismissed(true);
-      setDeferredPrompt(null);
-      if (typeof window !== 'undefined') {
-        window.__deferredPwaPrompt = null;
-      }
-      try {
-        localStorage.setItem('srmart_pwa_installed', 'true');
-        sessionStorage.setItem('srmart_pwa_dismissed', 'true');
-      } catch (err) {}
-    };
-
-    window.addEventListener('pwa-prompt-available', handlePromptAvailable);
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('appinstalled', handleAppInstalled);
-    window.addEventListener('pwa-installed', handleAppInstalled);
-
     return () => {
-      window.removeEventListener('pwa-prompt-available', handlePromptAvailable);
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('appinstalled', handleAppInstalled);
-      window.removeEventListener('pwa-installed', handleAppInstalled);
+      window.removeEventListener('pwa-prompt-available', refresh);
+      window.removeEventListener('pwa-installed', onInstalled);
     };
   }, []);
-
-  const handleInstallClick = async () => {
-    const promptObj = deferredPrompt || (typeof window !== 'undefined' ? window.__deferredPwaPrompt : null);
-    
-    // Direct 1-tap browser installation prompt for Android / Desktop Chromium
-    if (promptObj) {
-      try {
-        await promptObj.prompt();
-        const choiceResult = await promptObj.userChoice;
-        if (choiceResult && choiceResult.outcome === 'accepted') {
-          setIsDismissed(true);
-          setIsStandalone(true);
-          try {
-            localStorage.setItem('srmart_pwa_installed', 'true');
-            sessionStorage.setItem('srmart_pwa_dismissed', 'true');
-          } catch (e) {}
-        }
-        setDeferredPrompt(null);
-        if (typeof window !== 'undefined') {
-          window.__deferredPwaPrompt = null;
-        }
-      } catch (err) {
-        console.error('Failed to trigger PWA install:', err);
-      }
-    } else if (isIOS) {
-      setShowIOSGuide((prev) => !prev);
-    }
-  };
-
-  const handleDismiss = () => {
-    setIsDismissed(true);
-    try {
-      sessionStorage.setItem('srmart_pwa_dismissed', 'true');
-    } catch (e) {}
-  };
-
-  // Check if session was dismissed (via state or sessionStorage)
-  const isSessionDismissed = isDismissed || (() => {
-    try {
-      return sessionStorage.getItem('srmart_pwa_dismissed') === 'true';
-    } catch (e) {
-      return false;
-    }
-  })();
-
-  const [hasOpenModal, setHasOpenModal] = useState(false);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const checkModalState = () => {
-      const bodyLocked = document.body?.style?.overflow === 'hidden';
-      const activeDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
-      setHasOpenModal(bodyLocked || activeDialog);
-    };
-    checkModalState();
-    const observer = new MutationObserver(checkModalState);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
-    const dialogObserver = new MutationObserver(checkModalState);
-    dialogObserver.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['role', 'aria-modal'],
-      childList: true,
-      subtree: true,
-    });
-    return () => { observer.disconnect(); dialogObserver.disconnect(); };
-  }, []);
-
-  // NEVER render if running inside the installed standalone app, dismissed in this session, or a modal/editor is open
-  if (isStandalone || isRunningStandalone() || isSessionDismissed || hasOpenModal) {
-    return null;
-  }
-
-  // Active prompt object check
-  const promptObj = deferredPrompt || (typeof window !== 'undefined' ? window.__deferredPwaPrompt : null);
-
-  // If flagged as installed in localStorage and no active install prompt is available, suppress banner
-  if (!promptObj) {
-    try {
-      if (localStorage.getItem('srmart_pwa_installed') === 'true') {
-        return null;
+    if (!eligible) return;
+    let timer;
+    let shown = false;
+    const blocked = () => document.hidden || document.body.style.overflow === 'hidden' ||
+      document.activeElement?.matches('input, textarea, select, [contenteditable="true"]') ||
+      document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], [data-chat-alert-prompt], .razorpay-container:not([style*="display: none"])');
+    const check = () => {
+      if (blocked()) {
+        clearTimeout(timer);
+        timer = undefined;
+        if (shown) setDismissed(true);
+      } else if (!shown && timer === undefined) {
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (blocked() || suppressed() || isRunningStandalone()) return;
+          shown = shownThisPage = true;
+          try { sessionStorage.setItem('srmart_install_shown', '1'); } catch {}
+          setVisible(true);
+        }, 10000);
       }
-    } catch (e) {}
-  }
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'role'] });
+    const bodyObserver = new MutationObserver(check);
+    bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+    for (const event of ['focusin', 'focusout', 'visibilitychange']) document.addEventListener(event, check);
+    check();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      bodyObserver.disconnect();
+      for (const event of ['focusin', 'focusout', 'visibilitychange']) document.removeEventListener(event, check);
+    };
+  }, [eligible]);
 
-  // On Android & Desktop Chromium:
-  // ONLY render when promptObj is available.
-  // Chrome NEVER fires beforeinstallprompt if the app is already installed on the device.
-  // This ensures installed users NEVER see the banner, and uninstalled users get direct 1-tap install.
-  if (!promptObj && !isIOS) {
-    return null;
-  }
+  if (!eligible || !visible) return null;
 
-  // On iOS: only render in Safari when not standalone and not installed
-  if (isIOS && !isSafari) {
-    return null;
+  async function install() {
+    if (!deferredPrompt) {
+      setShowGuide(open => !open);
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    // A native installation event can only be used once.
+    if (window.__deferredPwaPrompt === deferredPrompt) window.__deferredPwaPrompt = null;
+    setDeferredPrompt(null);
+    try {
+      await deferredPrompt.prompt();
+      if ((await deferredPrompt.userChoice)?.outcome === 'accepted') setInstalled(true);
+      else dismiss();
+    } catch {
+      // The browser may have withdrawn the offer. Wait for a fresh event.
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+74px)] left-3 right-3 z-40 md:relative md:inset-auto md:mx-auto md:my-5 md:max-w-sm animate-fadeIn">
-      <div className="bg-[#0f110d]/95 backdrop-blur-xl border border-[#70D100]/40 rounded-2xl p-3.5 shadow-[0_10px_35px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 text-white">
-        
-        {/* App Icon + Information */}
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src="/images/pwa-192x192.png?v=pwa-orig-1"
-            alt="Srmart"
-            className="w-10 h-10 rounded-xl object-cover border border-white/20 shadow-md flex-shrink-0"
-          />
-          <div className="min-w-0">
-            <h4 className="font-unica text-sm sm:text-base font-bold text-white tracking-wider uppercase leading-tight truncate">
-              Install Srmart App
-            </h4>
-            <p className="text-[11px] text-white/70 truncate">
-              Campus Marketplace • 1-tap fast access
-            </p>
+    <aside aria-label="Install SRMART" className={`fixed z-30 inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] motion-safe:animate-fadeIn ${isAppView ? '' : 'md:left-6 md:right-auto md:bottom-6 md:w-96'}`}>
+      <div className="mx-auto max-w-md rounded-2xl border border-[#70D100]/30 bg-[#10120f] p-2 text-white shadow-xl sm:p-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <img src="/images/pwa-192x192.png" alt="" width="44" height="44"
+            className="h-10 w-10 shrink-0 rounded-xl ring-1 ring-white/15 sm:h-11 sm:w-11" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-tight sm:text-base">SRMART</p>
+            <p className="mt-1 text-xs leading-snug text-white/70">Open from your home screen</p>
           </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={handleInstallClick}
-            className="px-3.5 py-1.5 bg-[#70D100] text-black font-unica text-xs font-bold uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-sm active:scale-95"
-          >
+          <button type="button" onClick={install} disabled={busy}
+            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide}
+            className="min-h-11 shrink-0 rounded-full bg-[#70D100] px-4 text-sm font-bold text-black transition-colors hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white sm:px-5">
             Install
           </button>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="p-1 rounded-full text-white/40 hover:text-white transition-colors cursor-pointer"
-            aria-label="Dismiss"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
+          <button type="button" onClick={dismiss} aria-label="Dismiss install banner"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         </div>
-
-      </div>
-
-      {/* iOS Instructions Guide Popover */}
-      {showIOSGuide && (
-        <div className="mt-2 bg-[#171914] border border-white/20 rounded-xl p-3 text-xs text-white/90 shadow-2xl space-y-2 animate-fadeIn">
-          <div className="flex items-center justify-between font-bold text-[#70D100] uppercase text-[10px] tracking-wider">
-            <span>Install on iPhone / iPad:</span>
-            <button onClick={() => setShowIOSGuide(false)} className="text-white/50 hover:text-white">✕</button>
-          </div>
-          <p className="text-white/80 leading-relaxed text-[11px]">
-            1. Tap the <strong>Share</strong> button <span className="inline-block px-1 bg-white/10 rounded">⎋</span> in Safari's bottom toolbar.<br />
-            2. Scroll down and tap <strong>"Add to Home Screen"</strong> <span className="inline-block px-1 bg-white/10 rounded">⊞</span>.
-          </p>
-        </div>
+      {showGuide && (
+        <p className="mt-3 border-t border-white/10 pt-3 text-sm text-white/80">
+          In Safari, tap Share, then Add to Home Screen.
+        </p>
       )}
-    </div>
+      </div>
+    </aside>
   );
 }
