@@ -92,7 +92,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     let shown = false;
     const blocked = () => document.hidden || document.body.style.overflow === 'hidden' ||
       document.activeElement?.matches('input, textarea, select, [contenteditable="true"]') ||
-      document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], [data-chat-alert-prompt], .razorpay-container:not([style*="display: none"])');
+      document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], .razorpay-container:not([style*="display: none"])');
     const check = () => {
       if (blocked()) {
         clearTimeout(timer);

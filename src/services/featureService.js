@@ -1,6 +1,7 @@
 import { sendPrivateRealtimeBroadcast } from '../lib/realtimeTransport';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from './authService';
+import { getActiveDevicePushStatus } from './pushService';
 
 export const featureService = {
   // ---------------------------------------------------------------------------
@@ -25,12 +26,15 @@ export const featureService = {
     if (!isSupabaseConfigured || !userId || !isUUID(String(userId)) || !isUUID(String(listingId))) {
       return { success: false, error: 'Please sign in to set a price alert.' };
     }
-    const cleanPrice = Math.round(Number(targetPrice));
+    const cleanPrice = Math.round(Number(targetPrice) * 100) / 100;
     if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) {
       return { success: false, error: 'Please enter a valid target budget above ₹0.' };
     }
 
     try {
+      if (!await getActiveDevicePushStatus()) {
+        return { success: false, error: 'Enable notifications on this device before setting a price alert.' };
+      }
       const { data, error } = await supabase
         .from('saved_price_alerts')
         .upsert(

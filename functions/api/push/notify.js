@@ -136,7 +136,7 @@ export async function onRequestPost(context) {
         }
       ),
       fetchWithTimeout(
-        `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${recipientId}&order=updated_at.desc&limit=10`,
+        `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${recipientId}&chat_enabled=eq.true&order=updated_at.desc&limit=10`,
         {
           method: 'GET',
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },

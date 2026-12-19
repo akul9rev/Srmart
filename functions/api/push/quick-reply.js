@@ -141,7 +141,7 @@ export async function onRequestPost(context) {
       supabaseHost, serviceRoleKey, userId: conv.buyer_id, conversationId: claims.cid,
     })) {
       const subsRes = await fetchWithTimeout(
-        `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${conv.buyer_id}&order=updated_at.desc&limit=10`,
+        `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${conv.buyer_id}&chat_enabled=eq.true&order=updated_at.desc&limit=10`,
         {
           method: 'GET',
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },

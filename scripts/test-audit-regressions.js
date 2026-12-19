@@ -160,8 +160,10 @@ test('price alert pages advance past users with no push subscription without rec
     const url = new URL(input);
     assert.notEqual(init?.method, 'PATCH');
     if (url.pathname === '/auth/v1/user') return Response.json({ id });
-    if (url.pathname === '/rest/v1/listings') return Response.json([{ id, seller_id: id, price: 100, status: 'available' }]);
+    if (url.pathname === '/rest/v1/listings') return Response.json([{ id, seller_id: id, price: 99.95, status: 'available' }]);
     if (url.pathname === '/rest/v1/saved_price_alerts') {
+      assert.equal(url.searchParams.get('target_price'), 'gte.99.95');
+      assert.equal(url.searchParams.get('or'), '(last_notified_price.is.null,last_notified_price.gt.99.95)');
       const after = url.searchParams.get('id');
       seenCursors.push(after);
       return Response.json(after ? alerts.slice(25) : alerts);

@@ -67,7 +67,7 @@ export async function onRequestPost(context) {
       return jsonResponse({ ok: true, notified: 0, hasMore: false }, 200);
     }
 
-    const currentPrice = Math.round(Number(listing.price));
+    const currentPrice = Math.round(Number(listing.price) * 100) / 100;
 
     const USER_BATCH_SIZE = 25;
     const alertParams = new URLSearchParams({

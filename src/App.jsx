@@ -11,6 +11,7 @@ import { useScrollRestoration } from './hooks/useScrollRestoration';
 import { consumePoppedModalHistory } from './hooks/useModalFocusTrap';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useIsAppView } from './utils/deviceDetection';
+import { syncExistingPushSubscription } from './services/pushService';
 
 const lazyRoute = (importer) => lazy(async () => {
   const mod = await importer();
@@ -33,7 +34,6 @@ const routeImporters = {
   chatDrawer: () => import('./components/ChatDrawer'),
   userProfileModal: () => import('./components/UserProfileModal'),
   installPwaBanner: () => import('./components/InstallPwaBanner'),
-  chatAlertsPrompt: () => import('./components/ChatAlertsPrompt'),
 };
 
 // Reuse the same module request for preload and first render. Once warmed, render
@@ -74,7 +74,6 @@ const RefundPolicyPage = createRouteComponent('refund');
 const ContactPage = createRouteComponent('contact');
 const UserProfileModal = lazyRoute(routeImporters.userProfileModal);
 const InstallPwaBanner = lazyRoute(routeImporters.installPwaBanner);
-const ChatAlertsPrompt = lazyRoute(routeImporters.chatAlertsPrompt);
 
 export const preloadRoute = (path) => {
   if (!path || typeof path !== 'string') return Promise.resolve();
@@ -178,7 +177,10 @@ function NotFoundPage({ onNavigate }) {
 
 function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProductPage, registerNavGuard }) {
   const isAppView = useIsAppView();
-  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, conversations, isChatDrawerOpen, toggleChatDrawer, refreshListings, loading } = useMarketplace();
+  const { toast, showToast, dismissToast, isOnline, isAppInitializing, currentUser, isPasswordRecoveryMode, products, isChatDrawerOpen, toggleChatDrawer, refreshListings, loading } = useMarketplace();
+  useEffect(() => {
+    if (currentUser?.id) void syncExistingPushSubscription(currentUser.id);
+  }, [currentUser?.id]);
   const chatLauncherRef = useRef(null);
   const [hasOpenedChat, setHasOpenedChat] = useState(isChatDrawerOpen);
   useEffect(() => { if (isChatDrawerOpen) setHasOpenedChat(true); }, [isChatDrawerOpen]);
@@ -470,19 +472,6 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           <UserProfileModal onNavigate={navigate} />
         </Suspense>
       </ErrorBoundary>
-      {!isAuthPage && currentUser && (
-        <Suspense fallback={null}>
-          <ChatAlertsPrompt
-            currentUser={currentUser}
-            showToast={showToast}
-            hasEngagement={Boolean(
-              isChatDrawerOpen ||
-              (Array.isArray(conversations) && conversations.length > 0) ||
-              (Array.isArray(products) && products.some((p) => p && String(p.seller_id || p.seller?.id || '') === String(currentUser.id)))
-            )}
-          />
-        </Suspense>
-      )}
       {!isAuthPage && (
         <Footer currentPath={currentPath} onNavigate={navigate} isAppView={isAppView}>
           {(isAppView || ['/', '', '/browse'].includes(cleanPath)) && !isPasswordRecoveryMode && (
