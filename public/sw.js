@@ -469,6 +469,7 @@ self.addEventListener('push', (event) => {
       }
 
       const conversationId = data.conversationId ? String(data.conversationId) : '';
+      if (!conversationId) return;
       const listingId = data.listingId ? String(data.listingId) : '';
       const messageId = data.messageId ? String(data.messageId) : '';
       const sentAt = Number(data.sentAt || 0);
@@ -486,7 +487,7 @@ self.addEventListener('push', (event) => {
         return;
       }
 
-      // Duplicate prevention: never notify twice for the same message or price-drop payload
+      // Don't display the same message notification twice.
       const dedupeKey = messageId
         ? `msg:${messageId}`
         : (data.tag ? `tag:${data.tag}:${title}:${body}` : '');
@@ -528,7 +529,6 @@ self.addEventListener('push', (event) => {
       }
 
       // Forward chat pushes to any visible/focused SRMART window so unread badge syncs without duplicate OS banner.
-      // Price-drop alerts (!conversationId) always display as OS push notifications.
       if (conversationId) {
         try {
           const windowClients = await self.clients.matchAll({

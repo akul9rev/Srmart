@@ -10,7 +10,6 @@ import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { sendChatPushAlert, unsubscribeFromPushNotifications } from '../services/pushService';
-import { featureService } from '../services/featureService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
@@ -6558,8 +6557,6 @@ export function MarketplaceProvider({ children }) {
     const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     const nowIso = new Date().toISOString();
     const previousProducts = products;
-    const prevTargetProduct = previousProducts.find((p) => p && (p.id === productId || p.slug === productId));
-    const previousPriceNum = prevTargetProduct?.price !== undefined ? Number(prevTargetProduct.price) : null;
     const updatedSpecs = {
       ...(updatedFields.specifications || {}),
       user_edited: true,
@@ -6690,14 +6687,6 @@ export function MarketplaceProvider({ children }) {
             listingService.invalidateListingCache(savedListing.id);
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
             evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
-            if (
-              savedListing.status === 'available' && !savedListing.priceDropScheduled &&
-              updatedFields.price !== undefined &&
-              (previousPriceNum === null ||
-                (Number.isFinite(previousPriceNum) && Number(savedListing.price) < previousPriceNum))
-            ) {
-              featureService.triggerPriceDropPush(savedListing.id).catch(() => { });
-            }
             return savedListing;
           }
           // Rollback if service rejected (e.g. unauthenticated / unauthorized / not found)

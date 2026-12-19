@@ -89,22 +89,16 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [reviewingId, setReviewingId] = useState(null);
   const reviewBusy = useRef(false);
-  const [priceAlerts, setPriceAlerts] = useState([]);
   const [savedSearches, setSavedSearches] = useState([]);
 
   useEffect(() => {
     let active = true;
     if (!isSupabaseConfigured || !currentUser?.id) {
-      setPriceAlerts([]);
       setSavedSearches([]);
       return;
     }
-    Promise.all([
-      featureService.getMyPriceAlerts(currentUser.id),
-      featureService.getMySavedSearches(currentUser.id),
-    ]).then(([alerts, searches]) => {
+    featureService.getMySavedSearches(currentUser.id).then((searches) => {
       if (!active) return;
-      setPriceAlerts(alerts || []);
       setSavedSearches(searches || []);
     }).catch(() => { });
     return () => { active = false; };
@@ -1435,63 +1429,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                 </div>
               )}
 
-              {/* Saved Searches & Price-Drop Alerts */}
-              {(priceAlerts.length > 0 || savedSearches.length > 0) && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-4">
-                  {priceAlerts.length > 0 && (
-                    <div className="bg-[#0f110d] rounded-2xl border border-white/15 p-5 text-white space-y-3 shadow-lg">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-unica text-lg uppercase tracking-wider text-white flex items-center gap-2">
-                          <span className="text-[#70D100]">📉</span>
-                          <span>Price-Drop Alerts ({priceAlerts.length})</span>
-                        </h3>
-                      </div>
-                      <div className="space-y-2.5">
-                        {priceAlerts.map((alert) => {
-                          const targetListing = products.find((p) => p && String(p.id) === String(alert.listing_id));
-                          return (
-                            <div key={alert.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
-                              <button
-                                type="button"
-                                onClick={() => handleNav(`/product/${targetListing?.slug || alert.listing_id}`)}
-                                className="min-w-0 flex-1 text-left cursor-pointer group"
-                              >
-                                <div className="text-xs sm:text-sm font-medium text-white truncate group-hover:text-[#70D100] transition-colors">
-                                  {targetListing?.title || 'Tracked Listing'}
-                                </div>
-                                <div className="text-[11px] text-white/60 mt-0.5 flex items-center gap-2 flex-wrap">
-                                  <span className="text-[#70D100] font-semibold">Alerts when price drops</span>
-                                  {targetListing?.price !== undefined && (
-                                    <span>• Now ₹{Number(targetListing.price).toLocaleString('en-IN')}</span>
-                                  )}
-                                </div>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const res = await featureService.removePriceAlert(currentUser.id, alert.listing_id);
-                                  if (res.success) {
-                                    setPriceAlerts((prev) => prev.filter((a) => a.id !== alert.id));
-                                  } else {
-                                    showToastNotice({
-                                      type: 'error',
-                                      title: 'Could Not Remove Alert',
-                                      text: res.error || 'Please try again in a moment.',
-                                    });
-                                  }
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/70 hover:text-red-300 text-[11px] font-medium cursor-pointer shrink-0"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {savedSearches.length > 0 && (
+              {/* Saved Searches */}
+              {savedSearches.length > 0 && (
+                <div className="pt-4">
                     <div className="bg-[#0f110d] rounded-2xl border border-white/15 p-5 text-white space-y-3 shadow-lg">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="font-unica text-lg uppercase tracking-wider text-white flex items-center gap-2">
@@ -1516,9 +1456,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   <div className="text-[11px] text-[#70D100] mt-0.5">
                                     Max budget ₹{Number(s.max_price).toLocaleString('en-IN')}
                                   </div>
-                                ) : (
-                                  <div className="text-[11px] text-white/50 mt-0.5">Instant push when matched</div>
-                                )}
+                                ) : null}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <button
@@ -1552,7 +1490,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         })}
                       </div>
                     </div>
-                  )}
                 </div>
               )}
             </div>

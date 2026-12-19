@@ -255,46 +255,15 @@ test('availability does not advertise checkout before the reconciliation migrati
   assert.ok(Object.values((await response.json()).plans).every(plan => !plan.available));
 });
 
-test('approval of a previously reduced listing queues its price alert', async t => {
-  const tasks = [];
-  const alertPages = [];
-  let baselineCleared = false;
-  t.mock.method(globalThis, 'fetch', async (input, options) => {
-    const url = new URL(input);
-    if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
-    if (url.pathname === '/rest/v1/listings' && options.method === 'PATCH') {
-      baselineCleared = JSON.parse(options.body).review_price_baseline === null;
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === '/rest/v1/listings') {
-      return Response.json([{ id: listingId, seller_id: ownerId, price: 500, review_price_baseline: 700,
-        title: 'Textbook', status: url.searchParams.has('listing_images.limit') ? 'pending_review' : 'available',
-        updated_at: version, listing_images: [photos[0]] }]);
-    }
-    if (url.pathname.startsWith('/rest/v1/rpc/')) return Response.json(true);
-    if (url.pathname === '/rest/v1/saved_price_alerts') {
-      alertPages.push(url.searchParams.get('target_price'));
-      return Response.json([]);
-    }
-    if (url.pathname.includes('/listing-images/')) {
-      return new Response(Uint8Array.of(1, 2, 3), { headers: { 'Content-Type': 'image/webp' } });
-    }
-    if (url.hostname === 'generativelanguage.googleapis.com') {
-      return Response.json({ candidates: [{ content: { parts: [{ text: '{"allowed":true}' }] } }] });
-    }
-    assert.fail(`Unexpected request to ${url.pathname}`);
-  });
-  const response = await moderate({
-    ...reviewRequest(),
-    env: { ...env, VAPID_PUBLIC_KEY: 'fake-vapid-public', VAPID_PRIVATE_KEY: 'fake-vapid-private' },
-    waitUntil: task => tasks.push(task),
-  });
-  assert.equal((await response.json()).priceDropScheduled, true);
-  await Promise.all(tasks);
-  assert.deepEqual(alertPages, ['gte.500']);
-  assert.equal(baselineCleared, true);
+test('price-only listing edits still pass moderation without alert dispatch', async t => {
+  const counts = mockReview(t, { verdict: { allowed: true }, approve: true });
+  const response = await moderate(reviewRequest());
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.status, 'available');
+  assert.equal('priceDropScheduled' in result, false);
+  assert.equal(counts().approvals, 1);
 });
-
 
 async function activeIndexResponse(t, handlePage) {
   const cache = { match: async () => null, put: async () => {} };

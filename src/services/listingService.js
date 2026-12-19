@@ -1880,7 +1880,7 @@ export const listingService = {
       const review = await moderateListingWithAI(targetUuid);
       if (review.allowed) {
         this.invalidateListingCache(targetUuid);
-        saved = { ...saved, status: review.status, priceDropScheduled: review.priceDropScheduled };
+        saved = { ...saved, status: review.status };
       } else {
         saved = { ...saved, reviewMessage: review.reason };
       }

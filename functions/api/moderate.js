@@ -1,4 +1,3 @@
-import { onRequestPost as sendPriceDropPage } from './push/price-drop.js';
 
 /**
  * Cloudflare Pages Function: Server-Side AI Listing Safety Gate
@@ -215,7 +214,7 @@ export async function onRequest(context) {
   } else try {
     const params = new URLSearchParams({
       id: `eq.${listingId}`, seller_id: `eq.${user.id}`, limit: '1',
-      select: 'id,title,price,review_price_baseline,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,review_restore_sold,seller:profiles!seller_id(is_suspended),listing_images(image_url)',
+      select: 'id,title,price,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,review_restore_sold,seller:profiles!seller_id(is_suspended),listing_images(image_url)',
       'listing_images.limit': '5',
     });
     const stored = await fetchDirect(`${supabaseHost}/rest/v1/listings?${params}`, {
@@ -228,47 +227,8 @@ export async function onRequest(context) {
   }
   if (!listing) return respond({ error: 'Listing not found.' }, 404);
   if (listing.seller?.is_suspended) return respond({ error: 'Listing review is unavailable.' }, 403);
-  const scheduleReviewedPriceDrop = () => {
-    if (
-      typeof context.waitUntil !== 'function' || listing.review_restore_sold ||
-      listing.review_price_baseline == null || Number(listing.price) >= Number(listing.review_price_baseline)
-    ) return false;
-
-    context.waitUntil((async () => {
-      try {
-        let after = null;
-        for (let page = 0; page < 200; page++) {
-          const alertRequest = new Request(new URL('/api/push/price-drop', request.url), {
-            method: 'POST',
-            headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ listingId, after }),
-          });
-          const res = await sendPriceDropPage({ request: alertRequest, env });
-          const result = res.ok ? await res.json() : null;
-          if (!result?.ok || result.skipped || result.retryableFailures) return;
-          if (!result.hasMore) {
-            const filter = new URLSearchParams({
-              id: `eq.${listingId}`, status: 'eq.available', price: `eq.${listing.price}`,
-              review_price_baseline: `eq.${listing.review_price_baseline}`,
-            });
-            await fetchDirect(`${supabaseHost}/rest/v1/listings?${filter}`, {
-              method: 'PATCH', headers: { ...dbHeaders, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ review_price_baseline: null }),
-              signal: databaseSignal(),
-            });
-            return;
-          }
-          if (!result.nextCursor || result.nextCursor === after) return;
-          after = result.nextCursor;
-        }
-      } catch {
-        // The persisted baseline remains available for another dispatch attempt.
-      }
-    })());
-    return true;
-  };
   if (listing.status !== 'pending_review') {
-    return ['available', 'sold'].includes(listing.status) ? respond({ allowed: true, status: listing.status, priceDropScheduled: listing.status === 'available' && scheduleReviewedPriceDrop() }) : respond({ error: 'Listing is unavailable.' }, 409);
+    return ['available', 'sold'].includes(listing.status) ? respond({ allowed: true, status: listing.status }) : respond({ error: 'Listing is unavailable.' }, 409);
   }
 
   const sanitizeTagText = value => String(value || '').replace(/<\/?untrusted_listing_data>/gi, '').trim();
@@ -435,7 +395,7 @@ export async function onRequest(context) {
       ]));
     }
     if (draft) return respond({ allowed: true, status: 'available', saved: result });
-    return respond({ allowed: true, category: skipped ? 'unchecked' : 'safe', status: listing.review_restore_sold ? 'sold' : 'available', priceDropScheduled: scheduleReviewedPriceDrop() });
+    return respond({ allowed: true, category: skipped ? 'unchecked' : 'safe', status: listing.review_restore_sold ? 'sold' : 'available' });
   } catch (error) {
     console.error('Publication interrupted', error.name);
     return respond({ error: 'Could not confirm publication. Check MySpace before retrying.' }, 503);

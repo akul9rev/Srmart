@@ -449,9 +449,9 @@ assert(
 );
 
 assert(
-  priceDropContent.includes('USER_BATCH_SIZE') &&
+  priceDropContent.includes('410') &&
   quickReplyContent.includes('isPurgedOrExpiredSold'),
-  'Push Edge Functions paginate price drops cleanly by user batch and guard quick-reply expired relists'
+  'Retired price alerts cannot dispatch and quick reply guards expired relists'
 );
 
 // 20. PAYMENT CYBERSECURITY & SUSPENSION HARDENING

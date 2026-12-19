@@ -12,12 +12,6 @@ import ImageLightboxModal from '../components/ImageLightboxModal';
 import BoostListingModal, { getPersistedOpenBoostListingId } from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { featureService } from '../services/featureService';
-import {
-  getActiveDevicePushStatus,
-  getPushPermissionState,
-  getPushSetupMessage,
-  subscribeToPushNotifications,
-} from '../services/pushService';
 import { supabase } from '../lib/supabaseClient';
 
 export default function ProductDetailPage({ slug, onNavigate }) {
@@ -72,11 +66,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   const [submittingReport, setSubmittingReport] = useState(false);
   const submittingReportRef = useRef(false);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
-  const [existingPriceAlert, setExistingPriceAlert] = useState(null);
-  const [isSavingAlert, setIsSavingAlert] = useState(false);
-  const [showPriceAlertPrompt, setShowPriceAlertPrompt] = useState(false);
-  const [pushPermission, setPushPermission] = useState(getPushPermissionState);
-  const [devicePushReady, setDevicePushReady] = useState(null);
   const [savedSearchDone, setSavedSearchDone] = useState(false);
   const [isSavingSearch, setIsSavingSearch] = useState(false);
   const touchStartXRef = useRef(null);
@@ -234,7 +223,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       setFetchError(null);
       setFetchAttempted(false);
       setSavedSearchDone(false);
-      setExistingPriceAlert(null);
     }
     const delIds = getDeletedListingIds();
     const cleanSlug = String(slug || '').toLowerCase();
@@ -506,54 +494,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     null;
   const sellerAvatar = getOptimizedImageUrl(sanitizeAvatar(rawSellerAvatar));
 
-  const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen || showPriceAlertPrompt);
+  const anyDetailModalOpen = Boolean(confirmSoldModalOpen || confirmDeleteModalOpen || reportModalOpen);
   const detailModalRef = useRef(null);
 
   useModalFocusTrap(anyDetailModalOpen, detailModalRef, () => {
     setConfirmSoldModalOpen(false);
     setConfirmDeleteModalOpen(false);
     setReportModalOpen(false);
-    setShowPriceAlertPrompt(false);
   });
-
-  useEffect(() => setShowPriceAlertPrompt(false), [slug]);
-
-  const hasSavedPriceAlert = Boolean(existingPriceAlert);
-  useEffect(() => {
-    let active = true;
-    let permissionStatus;
-    let request = 0;
-    const refresh = async () => {
-      const current = ++request;
-      const permission = getPushPermissionState();
-      setPushPermission(permission);
-      if (!hasSavedPriceAlert || permission !== 'granted') {
-        setDevicePushReady(null);
-        return;
-      }
-      const ready = await getActiveDevicePushStatus();
-      if (active && current === request) setDevicePushReady(ready);
-    };
-    const handleVisibility = () => { if (!document.hidden) void refresh(); };
-    void refresh();
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', handleVisibility);
-    navigator.permissions?.query({ name: 'notifications' }).then(status => {
-      if (!active) return;
-      permissionStatus = status;
-      status.addEventListener('change', refresh);
-    }).catch(() => {});
-    return () => {
-      active = false;
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      permissionStatus?.removeEventListener('change', refresh);
-    };
-  }, [hasSavedPriceAlert, currentUser?.id]);
-
-  const priceAlertUnavailableHere = hasSavedPriceAlert && (pushPermission !== 'granted' || devicePushReady === false);
-  const priceAlertLabel = isSavingAlert ? 'Saving…'
-    : priceAlertUnavailableHere ? 'Alerts off here' : hasSavedPriceAlert ? 'Alert set' : 'Price Alert';
 
   const [detailClock, setDetailClock] = useState(() => Date.now());
   useEffect(() => {
@@ -625,19 +573,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     return words[0] || '';
   }, [product?.title, product?.brand, product?.specifications?.brand]);
 
-  useEffect(() => {
-    let active = true;
-    if (!currentUser?.id || !product?.id || isOwner) {
-      setExistingPriceAlert(null);
-      return;
-    }
-    featureService.getMyPriceAlerts(currentUser.id).then((alerts) => {
-      if (!active) return;
-      const match = (alerts || []).find((a) => String(a.listing_id) === String(product.id));
-      setExistingPriceAlert(match || null);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [currentUser?.id, product?.id, product?.price, isOwner]);
   const isProductReported = Boolean(
     (product?.id && isListingReported && isListingReported(product.id)) ||
     (product?.slug && isListingReported && isListingReported(product.slug))
@@ -1100,68 +1035,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     }
   };
 
-  const handleTogglePriceAlert = async (action = 'toggle') => {
-    if (!product || isSavingAlert) return;
-    if (!currentUser) {
-      openAuthModal(window.location.pathname);
-      return;
-    }
-
-    const currentPricePaise = Math.round(Number(product.price) * 100);
-    if (!existingPriceAlert && (!Number.isFinite(currentPricePaise) || currentPricePaise <= 1)) {
-      showToast('Listing is already at minimum price.');
-      return;
-    }
-    const permission = getPushPermissionState();
-    setPushPermission(permission);
-    if (action === 'toggle' && (permission !== 'granted' || priceAlertUnavailableHere)) {
-      setShowPriceAlertPrompt(true);
-      return;
-    }
-    setShowPriceAlertPrompt(false);
-    setIsSavingAlert(true);
-    try {
-      if (existingPriceAlert && action !== 'enable') {
-        const res = await featureService.removePriceAlert(currentUser.id, product.id);
-        if (res.success) {
-          setExistingPriceAlert(null);
-          showToast('Price-drop alert turned off.');
-        } else {
-          showToast(res.error || 'Could not remove price alert.');
-        }
-        return;
-      }
-
-      const subscription = await subscribeToPushNotifications(currentUser.id);
-      setPushPermission(getPushPermissionState());
-      if (!subscription.ok) {
-        showToast(getPushSetupMessage(subscription.reason));
-        return;
-      }
-      setDevicePushReady(true);
-      if (existingPriceAlert) {
-        showToast('Price alerts are enabled on this device.');
-        return;
-      }
-      const dropThreshold = (currentPricePaise - 1) / 100;
-      const res = await featureService.upsertPriceAlert(currentUser.id, product.id, dropThreshold);
-      if (res.success) {
-        setExistingPriceAlert(res.data || { listing_id: product.id, target_price: dropThreshold });
-        const permissionAfterSave = getPushPermissionState();
-        setPushPermission(permissionAfterSave);
-        showToast(permissionAfterSave === 'granted'
-          ? `Alert set for ₹${dropThreshold.toLocaleString('en-IN')} or less.`
-          : 'Alert saved. Enable notifications to receive it on this device.');
-      } else {
-        showToast(res.error || 'Could not set price alert.');
-      }
-    } catch (err) {
-      showToast(err?.message || 'Could not update price alert. Please try again.');
-    } finally {
-      setIsSavingAlert(false);
-    }
-  };
-
   const handleFindSimilar = () => {
     if (!product) return;
     const rawCat = product.category || 'All';
@@ -1205,7 +1078,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       });
       if (res.success) {
         setSavedSearchDone(true);
-        showToast('Search saved! You will get an alert when a similar item is listed.');
+        showToast('Search saved in MySpace.');
       } else {
         showToast(res.error || 'Could not save search.');
       }
@@ -1375,35 +1248,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
 
   return (
     <div className="min-h-screen bg-off-white pt-safe-top-spacious sm:pt-28 lg:pt-32 pb-28 sm:pb-24 relative overflow-x-hidden">
-      {showPriceAlertPrompt && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/50 p-4"
-          onClick={() => setShowPriceAlertPrompt(false)}>
-          <section ref={detailModalRef} role="dialog" aria-modal="true" aria-labelledby="price-alert-title"
-            className="w-full max-w-sm rounded-2xl bg-[#141712] p-5 text-white shadow-xl"
-            onClick={(event) => event.stopPropagation()}>
-            <h2 id="price-alert-title" className="text-lg font-semibold">Price drop alert</h2>
-            <p className="mt-2 text-sm text-white/75">
-              {hasSavedPriceAlert && 'Your alert is saved, but this device can’t receive it right now. '}
-              {['default', 'granted'].includes(pushPermission)
-                ? 'Enable notifications to get an alert when the price drops.'
-                : getPushSetupMessage(pushPermission)}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className="min-h-11 rounded-full px-4 text-sm text-white/80"
-                onClick={() => setShowPriceAlertPrompt(false)}>Close</button>
-              {hasSavedPriceAlert && (
-                <button type="button" className="min-h-11 rounded-full px-3 text-sm text-red-300"
-                  onClick={() => handleTogglePriceAlert('remove')}>Remove alert</button>
-              )}
-              {['default', 'granted'].includes(pushPermission) && (
-                <button type="button" className="min-h-11 rounded-full bg-[#70D100] px-4 text-sm font-semibold text-black"
-                  onClick={() => handleTogglePriceAlert('enable')}>Enable notifications</button>
-              )}
-            </div>
-          </section>
-        </div>
-      )}
-      
       {/* Sleek Elongated Toast Notification Bar */}
       {toastMessage && (
         <div className="fixed top-20 sm:top-24 left-1/2 -translate-x-1/2 z-[100] w-[92vw] max-w-lg animate-fadeIn pointer-events-auto">
@@ -2354,22 +2198,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                         <span>{isSaved ? '♥ Saved' : '♡ Save Item'}</span>
                       </button>
 
-                      {!isSold && isSupabaseConfigured && (
-                        <button
-                          type="button"
-                          disabled={isSavingAlert}
-                          onClick={() => handleTogglePriceAlert()}
-                          className={`flex-1 py-2.5 sm:py-3 px-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50 ${
-                            existingPriceAlert && !priceAlertUnavailableHere
-                              ? 'bg-[#70D100]/15 text-[#70D100] border-[#70D100]/45'
-                              : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
-                          }`}
-                          title={priceAlertUnavailableHere ? 'Notifications are off on this device' : existingPriceAlert ? 'Price alert active' : 'Get alerted when price drops'}
-                        >
-                          <span>🔔</span>
-                          <span>{priceAlertLabel}</span>
-                        </button>
-                      )}
                     </div>
 
                     {isSold && (
@@ -2383,7 +2211,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                             : 'bg-white/5 text-white/85 border-white/15 hover:bg-white/10'
                         }`}
                       >
-                        {savedSearchDone ? '✓ Search Alert Saved' : isSavingSearch ? 'Saving Search…' : '🔔 Notify Me When Similar Item Drops'}
+                        {savedSearchDone ? '✓ Search Saved' : isSavingSearch ? 'Saving Search…' : 'Save Search for Similar Items'}
                       </button>
                     )}
                   </div>
@@ -2434,7 +2262,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                           : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
                       }`}
                     >
-                      {savedSearchDone ? '✓ Search Alert Saved' : isSavingSearch ? 'Saving…' : '🔔 Save Search for Similar Items'}
+                      {savedSearchDone ? '✓ Search Saved' : isSavingSearch ? 'Saving…' : 'Save Search for Similar Items'}
                     </button>
                   </div>
                 )}
@@ -2515,21 +2343,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                     >
                       <span>{isSaved ? '♥ Saved' : '♡ Save Item'}</span>
                     </button>
-                    {!isSold && isSupabaseConfigured && (
-                      <button
-                        type="button"
-                        disabled={isSavingAlert}
-                        onClick={() => handleTogglePriceAlert()}
-                        className={`flex-1 py-3 rounded-[39px] text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer border flex items-center justify-center gap-1.5 disabled:opacity-50 ${
-                          existingPriceAlert && !priceAlertUnavailableHere
-                            ? 'bg-[#70D100]/15 hover:bg-[#70D100]/20 text-[#70D100] border-[#70D100]/45'
-                            : 'bg-white/5 text-white border-white/20 hover:bg-white/10'
-                        }`}
-                      >
-                        <span>🔔</span>
-                        <span>{priceAlertLabel}</span>
-                      </button>
-                    )}
                   </div>
                 )}
               </div>

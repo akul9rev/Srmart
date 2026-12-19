@@ -91,7 +91,7 @@ export async function moderateListingWithAI(listingId, submission = null) {
       }
       return retry;
     }
-    if (data?.allowed === true) return { allowed: true, saved: data.saved, status: data.status === 'sold' ? 'sold' : 'available', priceDropScheduled: data.priceDropScheduled === true };
+    if (data?.allowed === true) return { allowed: true, saved: data.saved, status: data.status === 'sold' ? 'sold' : 'available' };
     return data?.allowed === false ? { allowed: false, notPublished: true, reason: data.reason || retry.reason } : retry;
   } catch {
     return retry;

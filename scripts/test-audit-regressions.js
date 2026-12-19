@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createECDH, randomBytes } from 'node:crypto';
 import { onRequestPost as recover } from '../functions/api/auth/recovery.js';
 import { onRequestGet as listingVisibility } from '../functions/api/listing-visibility.js';
 import { onRequest as storageProxy } from '../functions/storage/[[path]].js';
@@ -151,91 +150,12 @@ test('homepage availability returns only active IDs from the origin', async t =>
   assert.deepEqual(await response.json(), { available: [id] });
 });
 
-test('price alert pages advance past users with no push subscription without recording delivery', async t => {
-  const alerts = Array.from({ length: 26 }, (_, index) => ({
-    id: `24420443-1f9a-45e8-9329-${String(index + 1).padStart(12, '0')}`,
-    user_id: sender,
-  }));
-  const seenCursors = [];
-  t.mock.method(globalThis, 'fetch', async (input, init) => {
-    const url = new URL(input);
-    assert.notEqual(init?.method, 'PATCH');
-    if (url.pathname === '/auth/v1/user') return Response.json({ id });
-    if (url.pathname === '/rest/v1/listings') return Response.json([{ id, seller_id: id, price: 99.95, status: 'available' }]);
-    if (url.pathname === '/rest/v1/saved_price_alerts') {
-      assert.equal(url.searchParams.get('target_price'), 'gte.99.95');
-      assert.equal(url.searchParams.get('or'), '(last_notified_price.is.null,last_notified_price.gt.99.95)');
-      const after = url.searchParams.get('id');
-      seenCursors.push(after);
-      return Response.json(after ? alerts.slice(25) : alerts);
-    }
-    assert.equal(url.pathname, '/rest/v1/push_subscriptions');
-    return Response.json([]);
+test('legacy price alert requests cannot send push notifications', async t => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Obsolete endpoint attempted a request'));
+  const response = await priceDrop({
+    request: new Request('https://srmart.test/api/push/price-drop', { method: 'POST' }), env,
   });
-
-  const send = async after => {
-    const request = new Request('https://srmart.test/api/push/price-drop', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer seller' },
-      body: JSON.stringify({ listingId: id, after }),
-    });
-    return (await priceDrop({ request, env: { ...env, VAPID_PUBLIC_KEY: 'public', VAPID_PRIVATE_KEY: 'private' } })).json();
-  };
-  const first = await send(null);
-  assert.equal(first.hasMore, true);
-  assert.equal(first.nextCursor, alerts[24].id);
-  const last = await send(first.nextCursor);
-  assert.equal(last.hasMore, false);
-  assert.equal(last.sent, 0);
-  assert.deepEqual(seenCursors, [null, `gt.${alerts[24].id}`]);
-});
-
-test('price drop records a qualifying alert only after the push provider accepts it', async t => {
-  const vapid = createECDH('prime256v1');
-  const device = createECDH('prime256v1');
-  vapid.generateKeys();
-  device.generateKeys();
-  const pushEnv = {
-    ...env,
-    VAPID_PUBLIC_KEY: vapid.getPublicKey().toString('base64url'),
-    VAPID_PRIVATE_KEY: vapid.getPrivateKey().toString('base64url'),
-  };
-  let providerStatus = 503;
-  let recordedDeliveries = 0;
-  t.mock.method(globalThis, 'fetch', async (input, init) => {
-    const url = new URL(input);
-    if (url.hostname === 'fcm.googleapis.com') return new Response(null, { status: providerStatus });
-    if (url.pathname === '/auth/v1/user') return Response.json({ id });
-    if (url.pathname === '/rest/v1/listings') return Response.json([{ id, seller_id: id, price: 99.95, status: 'available' }]);
-    if (url.pathname === '/rest/v1/push_subscriptions') {
-      return Response.json([{
-        id, user_id: sender, endpoint: 'https://fcm.googleapis.com/fcm/send/test',
-        p256dh: device.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url'),
-      }]);
-    }
-    assert.equal(url.pathname, '/rest/v1/saved_price_alerts');
-    if (init?.method === 'PATCH') {
-      assert.deepEqual(JSON.parse(init.body), { last_notified_price: 99.95 });
-      recordedDeliveries += 1;
-      return new Response(null, { status: 204 });
-    }
-    assert.equal(url.searchParams.get('user_id'), `neq.${id}`);
-    assert.equal(url.searchParams.get('target_price'), 'gte.99.95');
-    return Response.json([{ id, user_id: sender }]);
-  });
-  const send = async () => (await priceDrop({
-    env: pushEnv,
-    request: new Request('https://srmart.test/api/push/price-drop', {
-      method: 'POST', headers: { Authorization: 'Bearer seller' }, body: JSON.stringify({ listingId: id }),
-    }),
-  })).json();
-  const failure = await send();
-  assert.equal(failure.retryableFailures, true);
-  assert.equal(recordedDeliveries, 0);
-  providerStatus = 201;
-  const delivery = await send();
-  assert.equal(delivery.sent, 1);
-  assert.equal(recordedDeliveries, 1);
+  assert.equal(response.status, 410);
 });
 
 test('recovery releases an explicit provider rate-limit rejection and keeps ambiguous requests reserved', async t => {

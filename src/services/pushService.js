@@ -184,21 +184,6 @@ export async function syncExistingPushSubscription(userId) {
   }
 }
 
-export async function getActiveDevicePushStatus() {
-  if (!isPushSupported() || Notification.permission !== 'granted') return false;
-  try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
-    const sub = await reg?.pushManager?.getSubscription();
-    if (!sub?.endpoint) return false;
-    const publicKey = await getVapidPublicKey();
-    return Notification.permission === 'granted' && Boolean(sub?.endpoint) &&
-      Boolean(publicKey) && subscriptionUsesCurrentKey(sub, publicKey) &&
-      (sub.expirationTime == null || sub.expirationTime > Date.now());
-  } catch {
-    return false;
-  }
-}
-
 async function getDevicePushEndpoint() {
   if (getPushPermissionState() !== 'granted') return null;
   const registration = await navigator.serviceWorker.getRegistration('/');
