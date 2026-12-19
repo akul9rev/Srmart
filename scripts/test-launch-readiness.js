@@ -339,15 +339,29 @@ for (const [name, verdict, status] of [
   ['malformed', null, 200],
   ['provider400', null, 200],
   ['limit unavailable', null, 503],
+  ['limit redirect', null, 503],
+  ['photo redirect', null, 422],
+  ['save redirect', { allowed: true }, 503],
+  ['save timeout', { allowed: true }, 503],
+  ['daily limit', { allowed: true }, 429],
+  ['one photo', { allowed: true }, 200],
 ]) {
   test('new listing: ' + name, async t => {
     const calls = [];
-    const images = photos.map(p => p.image_url);
+    const images = photos.slice(0, name === 'one photo' ? 1 : 5).map(p => p.image_url);
     const draft = { title: 'Physics', category: 'Books', condition: 'Good', slug: 'physics-123',
       price: 50, pickup_location: 'Campus', description: 'Textbook', negotiable: true, specifications: {} };
     t.mock.method(globalThis, 'fetch', async (input, options) => {
       const url = new URL(input);
       calls.push(url.pathname);
+      // Workers without fetch_redirect_error reject this option before sending anything.
+      if (options.redirect === 'error') throw new TypeError('Unsupported redirect mode');
+      if ((name === 'limit redirect' && url.pathname.endsWith('/reserve_listing_review')) ||
+          (name === 'photo redirect' && images.includes(String(input))) ||
+          (name === 'save redirect' && url.pathname.endsWith('/publish_checked_listing'))) {
+        assert.equal(options.redirect, 'manual');
+        return Response.redirect('https://other.test/', 302);
+      }
       if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
       if (url.pathname.endsWith('/reserve_listing_review')) return name === 'limit unavailable' ? new Response(null, { status: 503 }) : Response.json(true);
       if (images.includes(String(input))) return new Response(Uint8Array.of(1), { headers: { 'Content-Type': 'image/webp' } });
@@ -361,6 +375,8 @@ for (const [name, verdict, status] of [
         return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(verdict) }] } }] });
       }
       assert.ok(url.pathname.endsWith('/publish_checked_listing'));
+      if (name === 'save timeout') throw new DOMException('Timeout', 'AbortError');
+      if (name === 'daily limit') return Response.json({ message: 'Daily limit reached' }, { status: 400 });
       assert.deepEqual(JSON.parse(options.body), { p_owner: ownerId, p_draft: draft, p_images: images });
       return Response.json({ id: listingId });
     });
@@ -369,9 +385,13 @@ for (const [name, verdict, status] of [
     }) });
     const result = await response.json();
     assert.equal(response.status, status, JSON.stringify(result));
-    assert.equal(calls.filter(path => path.endsWith('/publish_checked_listing')).length, ['approved','offline','missing key','network','quota','malformed','undecided','provider400'].includes(name) ? 1 : 0);
-    assert.equal(calls.filter(path => path.includes('/listing-images/')).length, name === 'limit unavailable' ? 0 : 5);
-    if (verdict?.allowed) assert.equal(result.saved.id, listingId);
+    const stoppedEarly = name.startsWith('limit ');
+    const shouldSave = !stoppedEarly && !['blocked', 'safety', 'photo redirect'].includes(name);
+    assert.equal(calls.filter(path => path.endsWith('/publish_checked_listing')).length, Number(shouldSave));
+    assert.equal(calls.filter(path => path.includes('/listing-images/')).length, stoppedEarly ? 0 : images.length);
+    if (shouldSave && status === 200) assert.equal(result.saved.id, listingId);
+    if (name.startsWith('save ')) assert.equal(result.notPublished, undefined);
+    if (stoppedEarly) assert.equal(result.notPublished, true);
     if (verdict?.allowed === false) assert.match(result.reason, /safety check/);
   });
 }

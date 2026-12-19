@@ -42,6 +42,12 @@ function jsonResponse(body, status = 200, request = null) {
   });
 }
 
+// Older Pages compatibility dates reject redirect "error" before any network I/O.
+// Never forward API keys or seller tokens, and never follow photo redirects.
+function fetchDirect(url, options) {
+  return fetch(url, { ...options, redirect: 'manual' });
+}
+
 function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -82,7 +88,7 @@ async function toInlineImagePart(img, supabaseHost) {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 3000);
       try {
-        const res = await fetch(img, { signal: ctrl.signal, redirect: 'error' });
+        const res = await fetchDirect(img, { signal: ctrl.signal });
         if (!res.ok) return null;
         const mimeType = (res.headers.get('content-type') || 'image/webp').split(';')[0].trim().toLowerCase();
         if (!/^image\/(jpeg|jpg|png|webp|gif|avif)$/i.test(mimeType)) return null;
@@ -107,7 +113,8 @@ async function toInlineImagePart(img, supabaseHost) {
 
 function databaseSignal() {
   const controller = new AbortController();
-  setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 8000);
+  timer.unref?.();
   return controller.signal;
 }
 
@@ -146,7 +153,7 @@ export async function onRequest(context) {
   let userRes;
   let authNetworkErr = false;
   try {
-    userRes = await fetch(`${supabaseHost}/auth/v1/user`, {
+    userRes = await fetchDirect(`${supabaseHost}/auth/v1/user`, {
       method: 'GET',
       headers: { apikey: anonKey, Authorization: `Bearer ${token}` },
       signal: authCtrl.signal,
@@ -211,8 +218,8 @@ export async function onRequest(context) {
       select: 'id,title,price,review_price_baseline,description,category,pickup_location,condition,specifications,cover_image_url,updated_at,status,review_restore_sold,seller:profiles!seller_id(is_suspended),listing_images(image_url)',
       'listing_images.limit': '5',
     });
-    const stored = await fetch(`${supabaseHost}/rest/v1/listings?${params}`, {
-      headers: dbHeaders, signal: databaseSignal(), redirect: 'error',
+    const stored = await fetchDirect(`${supabaseHost}/rest/v1/listings?${params}`, {
+      headers: dbHeaders, signal: databaseSignal(),
     });
     if (!stored.ok) return respond({ error: 'Could not load the listing for review.' }, 503);
     [listing] = await stored.json();
@@ -244,7 +251,7 @@ export async function onRequest(context) {
               id: `eq.${listingId}`, status: 'eq.available', price: `eq.${listing.price}`,
               review_price_baseline: `eq.${listing.review_price_baseline}`,
             });
-            await fetch(`${supabaseHost}/rest/v1/listings?${filter}`, {
+            await fetchDirect(`${supabaseHost}/rest/v1/listings?${filter}`, {
               method: 'PATCH', headers: { ...dbHeaders, 'Content-Type': 'application/json' },
               body: JSON.stringify({ review_price_baseline: null }),
               signal: databaseSignal(),
@@ -287,12 +294,11 @@ export async function onRequest(context) {
   if (!images.length) return respond({ error: 'At least one saved photo is needed for review.' }, 422);
   if (images.length > 16) return respond({ error: 'Remove extra saved photos and try again.' }, 422);
   try {
-    const reservation = await fetch(`${supabaseHost}/rest/v1/rpc/reserve_listing_review`, {
+    const reservation = await fetchDirect(`${supabaseHost}/rest/v1/rpc/reserve_listing_review`, {
       method: 'POST',
       headers: { ...dbHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_user_id: user.id }),
       signal: databaseSignal(),
-      redirect: 'error',
     });
     if (!reservation.ok) {
       console.error('Listing limit check failed', reservation.status);
@@ -333,7 +339,7 @@ export async function onRequest(context) {
     const tid = setTimeout(() => ctrl.abort(), 14000);
     let aiRes;
     try {
-      aiRes = await fetch(
+      aiRes = await fetchDirect(
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
         {
           method: 'POST',
@@ -357,6 +363,7 @@ export async function onRequest(context) {
       clearTimeout(tid);
     }
 
+    if (aiRes.status >= 300 && aiRes.status < 400) return respond({ notPublished: true, error: 'The safety service redirected unexpectedly. Please try again later.' }, 503);
     if (!aiRes.ok) return 'provider_' + aiRes.status;
 
     const aiJson = await aiRes.json().catch(() => null);
@@ -403,13 +410,12 @@ export async function onRequest(context) {
     if (outcome instanceof Response) return outcome;
     const skipped = outcome !== 'approved';
     if (skipped) console.warn('Publishing without Gemini', { reason: outcome });
-    const approved = await fetch(`${supabaseHost}/rest/v1/rpc/${draft ? 'publish_checked_listing' : 'complete_listing_review'}`, {
+    const approved = await fetchDirect(`${supabaseHost}/rest/v1/rpc/${draft ? 'publish_checked_listing' : 'complete_listing_review'}`, {
       method: 'POST',
       headers: { ...dbHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(draft ? { p_owner: user.id, p_draft: draft, p_images: body.images }
         : { p_id: listing.id, p_owner: user.id, p_version: listing.updated_at }),
       signal: databaseSignal(),
-      redirect: 'error',
     });
     const result = await approved.json().catch(() => null);
     if (draft && (!approved.ok || !result?.id)) {
@@ -430,7 +436,8 @@ export async function onRequest(context) {
     }
     if (draft) return respond({ allowed: true, status: 'available', saved: result });
     return respond({ allowed: true, category: skipped ? 'unchecked' : 'safe', status: listing.review_restore_sold ? 'sold' : 'available', priceDropScheduled: scheduleReviewedPriceDrop() });
-  } catch {
-    return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
+  } catch (error) {
+    console.error('Publication interrupted', error.name);
+    return respond({ error: 'Could not confirm publication. Check MySpace before retrying.' }, 503);
   }
 }

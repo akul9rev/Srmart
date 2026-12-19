@@ -399,7 +399,10 @@ assert(
 assert(
   moderateContent.includes("'x-goog-api-key'") &&
   moderateContent.includes('sanitizeTagText') &&
-  moderateContent.includes("redirect: 'error'"),
+  moderateContent.includes("return fetch(url, { ...options, redirect: 'manual' })") &&
+  moderateContent.includes('await fetchDirect(img,') &&
+  moderateContent.includes('if (!res.ok) return null') &&
+  !moderateContent.includes("redirect: 'error'"),
   'moderate.js passes Gemini API key via header, blocks SVG/redirect SSRF, and strips prompt breakout tags'
 );
 
