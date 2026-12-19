@@ -10,6 +10,12 @@
   "background_color": "#000000",
   "theme_color": "#000000",
   "scope": "/",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.json?v=restore-5"
+    }
+  ],
   "lang": "en-IN",
   "categories": ["shopping", "education", "lifestyle"],
   "icons": [

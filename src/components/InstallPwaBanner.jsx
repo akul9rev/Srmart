@@ -52,7 +52,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
   const eligible = allowFloating && !standalone && !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
 
   useEffect(() => {
-    if (!showFooter || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
+    if (!showFooter || standalone || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
       setNearFooter(false);
       return;
     }
@@ -60,7 +60,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
       { rootMargin: '0px 0px 100px 0px' });
     observer.observe(footerRef.current);
     return () => observer.disconnect();
-  }, [showFooter, installed]);
+  }, [showFooter, standalone, installed]);
 
   function dismiss() {
     setDismissed(true);
@@ -78,7 +78,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     refresh();
     if (typeof navigator.getInstalledRelatedApps === 'function') {
       navigator.getInstalledRelatedApps().then(apps => {
-        if (apps.some(app => app.platform === 'webapp' && app.url && new URL(app.url).origin === location.origin)) onInstalled();
+        if (apps.some(app => app.platform === 'webapp' && app.url && new URL(app.url, location.href).origin === location.origin)) onInstalled();
       }).catch(() => {});
     }
     return () => {
@@ -124,8 +124,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
   }, [eligible]);
 
   // Keep manual install help available in mobile browsers even if an app is detected.
-  if ((standalone || installed) && !isAppView) return null;
-  const installedHere = standalone || installed;
+  if (standalone || installed) return null;
   const guide = appleMobile
     ? 'Open SRMART in Safari, tap Share, then Add to Home Screen.'
     : 'Open your browser menu and look for Install app or Add to Home screen. If neither appears, try Chrome or Edge.';
@@ -155,14 +154,14 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     <>
     {showFooter && (
       <div ref={footerRef} className="relative">
-        <button type="button" onClick={() => install('footer')} disabled={busy || installedHere}
-          aria-label={installedHere ? 'SRMART is installed' : 'Install SRMART'}
-          aria-expanded={deferredPrompt || installedHere ? undefined : showGuide === 'footer'}
+        <button type="button" onClick={() => install('footer')} disabled={busy}
+          aria-label="Install SRMART"
+          aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
           className={`inline-flex min-h-11 items-center gap-1.5 font-unica uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 ${isAppView ? 'px-1.5 text-sm' : 'text-lg'}`}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
-          {installedHere ? 'Installed' : 'Install'}
+          Install
         </button>
         {showGuide === 'footer' && !deferredPrompt && (
           <p role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-[#10120f] p-3 font-sans text-sm text-white shadow-lg">{guide}</p>
