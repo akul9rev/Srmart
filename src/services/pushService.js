@@ -52,12 +52,6 @@ export function isIOSBrowserWithoutInstall() {
 export async function getVapidPublicKey() {
   if (cachedVapidPublicKey) return cachedVapidPublicKey;
 
-  const envKey = typeof import.meta !== 'undefined' ? String(import.meta.env?.VITE_VAPID_PUBLIC_KEY || '').trim() : '';
-  if (envKey) {
-    cachedVapidPublicKey = envKey;
-    return cachedVapidPublicKey;
-  }
-
   try {
     const res = await fetch('/api/push/vapid-key', { method: 'GET' });
     if (res.ok) {
@@ -72,6 +66,11 @@ export async function getVapidPublicKey() {
   }
 
   return null;
+}
+
+function subscriptionUsesCurrentKey(subscription, publicKey) {
+  const key = subscription?.options?.applicationServerKey;
+  return !key || bufferToBase64Url(key) === publicKey.replace(/=+$/, '');
 }
 
 async function getReadyServiceWorkerRegistration() {
@@ -148,7 +147,9 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     return { ok: false, reason: 'permission_changed' };
   }
   let sub = await reg.pushManager.getSubscription();
-  if (sub?.expirationTime != null && sub.expirationTime <= Date.now()) {
+  if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) ||
+    (sub.expirationTime != null && sub.expirationTime <= Date.now()))) {
+    if (!enableChat) enableChat = await getDeviceChatPushEnabled(userId);
     await sub.unsubscribe();
     sub = null;
   }
@@ -172,15 +173,10 @@ export async function syncExistingPushSubscription(userId) {
   try {
     const reg = await navigator.serviceWorker.getRegistration('/');
     if (!reg?.pushManager) return false;
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      const vapidKey = await getVapidPublicKey();
-      if (!vapidKey) return false;
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
-    }
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return false;
+    const vapidKey = await getVapidPublicKey();
+    if (!vapidKey || !subscriptionUsesCurrentKey(sub, vapidKey)) return false;
     return await upsertBrowserSubscription(userId, sub);
   } catch (err) {
     console.warn('[PUSH] Sync subscription failed:', err?.message || err);
@@ -193,7 +189,10 @@ export async function getActiveDevicePushStatus() {
   try {
     const reg = await navigator.serviceWorker.getRegistration('/');
     const sub = await reg?.pushManager?.getSubscription();
+    if (!sub?.endpoint) return false;
+    const publicKey = await getVapidPublicKey();
     return Notification.permission === 'granted' && Boolean(sub?.endpoint) &&
+      Boolean(publicKey) && subscriptionUsesCurrentKey(sub, publicKey) &&
       (sub.expirationTime == null || sub.expirationTime > Date.now());
   } catch {
     return false;

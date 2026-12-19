@@ -20,7 +20,8 @@ export async function onRequestPost(context) {
   const { supabaseHost, anonKey, serviceRoleKey } = getSupabaseConfig(env);
 
   if (!vapidPublicKey || !vapidPrivateKey || !serviceRoleKey) {
-    return jsonResponse({ ok: false, skipped: true }, 200);
+    console.warn('[PUSH] Price drop dispatch configuration is incomplete');
+    return jsonResponse({ ok: false, error: 'Price alert delivery is temporarily unavailable' }, 503);
   }
 
   let body;
@@ -124,6 +125,11 @@ export async function onRequestPost(context) {
       sent = dispatchRes.sent;
       deliveredUserIds = dispatchRes.deliveredUserIds || [];
       retryableFailures = Number(dispatchRes.failed || 0) > Number(dispatchRes.staleRemoved || 0);
+      if (retryableFailures) {
+        console.warn('[PUSH] Some price alerts could not be delivered', {
+          listingId, attempted: subsBatch.length, sent, failed: dispatchRes.failed,
+        });
+      }
     }
 
     const delivered = new Set(deliveredUserIds);
