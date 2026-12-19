@@ -18,20 +18,7 @@ function isRunningStandalone() {
   // 2. iOS Safari standalone home screen bookmark
   if (window.navigator && window.navigator.standalone === true) return true;
 
-  // 3. Android WebAPK launch referrer
-  if (document.referrer && (document.referrer.includes('android-app://') || document.referrer.includes('com.google.android.apps.chrome'))) {
-    return true;
-  }
-
-  // 4. URL query parameters defined in start_url
-  if (window.location.search && (
-    window.location.search.includes('mode=standalone') || 
-    window.location.search.includes('app=srmart') || 
-    window.location.search.includes('source=pwa')
-  )) {
-    return true;
-  }
-
+  // Links opened from other Android apps can still be ordinary browser tabs.
   return false;
 }
 
@@ -43,7 +30,7 @@ function suppressed() {
   catch { return false; }
 }
 
-export default function InstallPwaBanner({ isAppView, home }) {
+export default function InstallPwaBanner({ isAppView, showFooter, allowFloating }) {
   const footerRef = React.useRef(null);
   const [nearFooter, setNearFooter] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(() => {
@@ -62,10 +49,10 @@ export default function InstallPwaBanner({ isAppView, home }) {
   const appleMobile = /iphone|ipad|ipod/i.test(ua) ||
     (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const safari = appleMobile && /webkit/i.test(ua) && !/crios|fxios|edgios|opios|duckduckgo|gsa/i.test(ua);
-  const eligible = !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
+  const eligible = allowFloating && !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
 
   useEffect(() => {
-    if (!home || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
+    if (!showFooter || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
       setNearFooter(false);
       return;
     }
@@ -73,7 +60,7 @@ export default function InstallPwaBanner({ isAppView, home }) {
       { rootMargin: '0px 0px 100px 0px' });
     observer.observe(footerRef.current);
     return () => observer.disconnect();
-  }, [home, installed]);
+  }, [showFooter, installed]);
 
   function dismiss() {
     setDismissed(true);
@@ -164,11 +151,11 @@ export default function InstallPwaBanner({ isAppView, home }) {
 
   return (
     <>
-    {home && (
+    {showFooter && (
       <div ref={footerRef} className="relative">
         <button type="button" onClick={() => install('footer')} disabled={busy}
           aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
-          className="inline-flex min-h-11 items-center gap-1.5 font-unica text-sm uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 md:text-lg">
+          className={`inline-flex min-h-11 items-center gap-1.5 font-unica uppercase tracking-wider focus-visible:outline focus-visible:outline-offset-2 ${isAppView ? "rounded-full bg-[#70D100] px-3 text-sm font-bold text-black" : "text-lg text-[#70D100] hover:text-white"}`}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
           </svg>
