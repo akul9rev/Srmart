@@ -71,8 +71,9 @@ export default function ProcessPage({ onNavigate }) {
       <section className="relative bg-off-white pt-24 pb-16 sm:pt-28 lg:pt-32 lg:pb-24 overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[578px] pointer-events-none opacity-60 z-0">
           <img 
-            alt="LED Matrix" 
-            src="/images/led-matrix.png" 
+            alt=""
+            src="/images/led-matrix.png"
+            decoding="async"
             onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
             className="w-full h-full object-cover scale-y-[-1]" 
           />

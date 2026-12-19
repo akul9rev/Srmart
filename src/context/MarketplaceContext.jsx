@@ -2664,10 +2664,9 @@ export function MarketplaceProvider({ children }) {
           const curBootPath = typeof window !== 'undefined' ? (window.location.pathname || '/').replace(/\/+$/, '') || '/' : '/';
           const isCatalogLanding = curBootPath === '/' || curBootPath === '/browse';
 
-          if (hasCachedProducts || !isCatalogLanding) {
-            setLoading(false);
-            setIsAppInitializing(false);
-          }
+          // Auth has settled. Render the catalog shell while its listings load.
+          setLoading(isCatalogLanding && !hasCachedProducts);
+          setIsAppInitializing(false);
 
             const earlyCatalog = await earlyCatalogPromise;
             if (earlyCatalog?.__error) {

@@ -117,7 +117,7 @@ export default function Footer({ currentPath, onNavigate, isAppView, children })
           {/* Bottom Row: Copyright, Subtle WhatsApp Feedback & Location */}
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/40">
             <p>
-              © 2026 SR<span className="text-[#70D100]">MART</span>. Peer-to-peer campus marketplace built for SRM students.
+              © 2026 SR<span className="text-[#70D100]">MART</span>.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 sm:gap-6">

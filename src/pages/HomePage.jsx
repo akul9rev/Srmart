@@ -67,6 +67,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     toggleSaveProduct,
     openUserProfileModal,
     listingsError,
+    loading,
     isOnline,
     refreshListings,
     checkFeedPulseAndSync,
@@ -685,10 +686,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
           }}
         >
           <img 
-            alt="LED Matrix pattern" 
+            alt=""
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="sync"
+            decoding="async"
             fetchPriority="high"
             className="w-full h-full object-cover scale-y-[-1]" 
           />
@@ -702,7 +703,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                 src="/images/logo-icon.png?v=restore-2"
                 alt="SRMART Logo"
                 loading="eager"
-                decoding="sync"
+                decoding="async"
                 className="w-7 h-7 object-contain"
               />
               <span className="font-unica text-2xl leading-none text-black tracking-wider uppercase font-normal">
@@ -889,7 +890,7 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                   Try Again
                 </button>
               </div>
-            ) : verifyingCards && activeDeals.length === 0 ? (
+            ) : (loading || verifyingCards) && activeDeals.length === 0 ? (
               <p className="py-6 text-center text-xs text-black/60" role="status">Checking campus deals…</p>
             ) : availabilityError && activeDeals.length === 0 ? (
               <p className="py-6 text-center text-xs text-black/60" role="status">Campus deals are temporarily unavailable.</p>
@@ -963,10 +964,10 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         {/* Background LED Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[350px] sm:h-[500px] lg:h-[700px] -translate-y-20 sm:-translate-y-40 opacity-60 pointer-events-none scale-y-[-1]">
           <img
-            alt="LED matrix pattern background"
+            alt=""
             src="/images/led-matrix.png"
             loading="eager"
-            decoding="sync"
+            decoding="async"
             fetchPriority="high"
             className="w-full h-full object-cover"
           />
@@ -1072,6 +1073,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
                 >
                   Try Again
                 </button>
+              </div>
+            ) : loading && homeProducts.length === 0 ? (
+              <div aria-busy="true" aria-label="Loading campus listings" className="grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6 lg:gap-8">
+                {[0, 1, 2, 3, 4, 5].map((slot) => (
+                  <div key={slot} aria-hidden="true" className="aspect-[4/5] rounded-card border border-black/5 bg-black/5" />
+                ))}
               </div>
             ) : verifyingCards && homeProducts.length === 0 ? (
               <p className="py-10 text-center text-sm text-black/60" role="status">Checking listing availability…</p>

@@ -9,6 +9,14 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <script>
+    // Discover the shared page background before the route bundle renders.
+    if (/^\/(?:browse|myspace|process|publish)?\/?$/i.test(location.pathname)) {
+      const matrixPreload = document.createElement('link');
+      matrixPreload.rel = 'preload';
+      matrixPreload.as = 'image';
+      matrixPreload.href = '/images/led-matrix.png';
+      document.head.appendChild(matrixPreload);
+    }
     // Silence all Web Audio API oscillators/chimes globally to ensure 0 beep sounds
     (function () {
       try {
@@ -57,7 +65,6 @@
   <link rel="manifest" href="/manifest.json?v=restore-5" />
   <link rel="preconnect" href="https://rnqdoziuhzkwfekkodll.supabase.co" crossorigin />
   <link rel="dns-prefetch" href="https://rnqdoziuhzkwfekkodll.supabase.co" />
-  <link rel="preload" href="/fonts/Supreme_Variable-s.p.129lh6-72dinr.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/56b70b6a2323ee6e-s.p.3j93zs7wynxgq.woff2" as="font" type="font/woff2" crossorigin />
   <title>SRMART | Buy &amp; Sell Campus Marketplace for SRM</title>
   <meta name="description"

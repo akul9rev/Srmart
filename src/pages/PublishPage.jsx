@@ -1978,8 +1978,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         {/* Background Matrix Pattern */}
         <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
           <img
-            alt="LED matrix pattern background"
+            alt=""
             src="/images/led-matrix.png"
+            decoding="async"
             onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.style.display = 'none'; }}
             className="w-full h-full object-cover"
           />
@@ -2135,8 +2136,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       {/* Background Matrix Pattern */}
       <div className="absolute inset-x-0 top-0 h-[450px] pointer-events-none opacity-50 scale-y-[-1]">
         <img
-          alt="LED matrix pattern background"
+          alt=""
           src="/images/led-matrix.png"
+          decoding="async"
           className="w-full h-full object-cover"
         />
       </div>

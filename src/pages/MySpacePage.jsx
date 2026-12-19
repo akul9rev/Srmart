@@ -1126,8 +1126,9 @@ export default function MySpacePage({ onNavigate, currentPath }) {
       {/* Background Matrix Pattern Header */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[200%] max-w-[2368px] h-[520px] pointer-events-none opacity-50 z-0">
         <img
-          alt="LED Matrix pattern"
+          alt=""
           src="/images/led-matrix.png"
+          decoding="async"
           className="w-full h-full object-cover scale-y-[-1]"
         />
       </div>
