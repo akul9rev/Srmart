@@ -162,49 +162,53 @@ export default function InstallPwaBanner({ isAppView, home }) {
     }
   }
 
-  const renderCard = (surface) => (
+  return (
+    <>
+    {home && (
+      <div ref={footerRef} className="relative">
+        <button type="button" onClick={() => install('footer')} disabled={busy}
+          aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
+          className="inline-flex min-h-11 items-center gap-1.5 font-unica text-sm uppercase tracking-wider text-[#70D100] hover:text-white focus-visible:outline focus-visible:outline-offset-2 md:text-lg">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+          </svg>
+          Install
+        </button>
+        {showGuide === 'footer' && !deferredPrompt && (
+          <p role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-[#10120f] p-3 font-sans text-sm text-white shadow-lg">{guide}</p>
+        )}
+      </div>
+    )}
+    {eligible && visible && createPortal(
+    <aside aria-label="Install SRMART" className={`fixed z-30 inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] motion-safe:animate-fadeIn ${isAppView ? '' : 'md:left-6 md:right-auto md:bottom-6 md:w-96'}`}>
       <div className="mx-auto max-w-md rounded-2xl border border-[#70D100]/30 bg-[#10120f] p-2 text-white shadow-xl sm:p-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <img src="/images/pwa-192x192.png" alt="" width="44" height="44"
             className="h-10 w-10 shrink-0 rounded-xl ring-1 ring-white/15 sm:h-11 sm:w-11" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold leading-tight sm:text-base">{surface === 'footer' ? 'Install SRMART App' : 'SRMART'}</p>
-            <p className="mt-1 text-xs leading-snug text-white/70">{surface === 'footer' ? 'Campus Marketplace · 1-tap fast access' : 'Open from your home screen'}</p>
+            <p className="text-sm font-semibold leading-tight sm:text-base">SRMART</p>
+            <p className="mt-1 text-xs leading-snug text-white/70">Open from your home screen</p>
           </div>
-          <button type="button" onClick={() => install(surface)} disabled={busy}
-            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === surface}
+          <button type="button" onClick={() => install('banner')} disabled={busy}
+            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'banner'}
             className="min-h-11 shrink-0 rounded-full bg-[#70D100] px-4 text-sm font-bold text-black transition-colors hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white sm:px-5">
             Install
           </button>
-          {surface === 'banner' && (
           <button type="button" onClick={dismiss} aria-label="Dismiss install banner"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-white">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
-          )}
         </div>
-      {showGuide === surface && (
+      {showGuide === 'banner' && (
         <p className="mt-3 border-t border-white/10 pt-3 text-sm text-white/80">
           {guide}
         </p>
       )}
       </div>
-  );
-
-  return (
-    <>
-      {home && (
-        <div ref={footerRef} className="order-last w-full min-w-0 md:order-none md:max-w-md md:flex-1">
-          {renderCard('footer')}
-        </div>
-      )}
-      {eligible && visible && createPortal(
-        <aside aria-label="Install SRMART" className={`fixed z-30 inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] motion-safe:animate-fadeIn ${isAppView ? '' : 'md:left-6 md:right-auto md:bottom-6 md:w-96'}`}>
-          {renderCard('banner')}
-        </aside>, document.body
-      )}
+    </aside>, document.body
+    )}
     </>
   );
 }
