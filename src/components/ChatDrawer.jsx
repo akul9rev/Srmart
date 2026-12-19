@@ -14,6 +14,7 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
+import { disableDeviceChatPush, getDeviceChatPushEnabled, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
 import { rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
@@ -377,6 +378,42 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [isReloading, setIsReloading] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
   const [showNotifSettings, setShowNotifSettings] = useState(false);
+  const [chatPushEnabled, setChatPushEnabled] = useState(null);
+  const [savingChatPush, setSavingChatPush] = useState(false);
+  const [chatPushStatus, setChatPushStatus] = useState('');
+
+  useEffect(() => {
+    if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id) return;
+    let active = true;
+    setChatPushEnabled(null);
+    setChatPushStatus('');
+    getDeviceChatPushEnabled(currentUser.id).then((enabled) => {
+      if (active) setChatPushEnabled(enabled);
+    }).catch(() => {
+      if (active) setChatPushStatus('Could not load the setting. Close and reopen notification settings to retry.');
+    });
+    return () => { active = false; };
+  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id]);
+
+  const handleChatPushToggle = async () => {
+    if (savingChatPush || chatPushEnabled === null || !currentUser?.id) return;
+    setSavingChatPush(true);
+    setChatPushStatus('');
+    try {
+      if (chatPushEnabled) {
+        if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
+        setChatPushEnabled(false);
+      } else {
+        const result = await subscribeToPushNotifications(currentUser.id, { enableChat: true });
+        if (result.ok) setChatPushEnabled(true);
+        else setChatPushStatus(getPushSetupMessage(result.reason));
+      }
+    } catch {
+      setChatPushStatus('Could not save your chat notification setting. Try again.');
+    } finally {
+      setSavingChatPush(false);
+    }
+  };
   const [confirmSpamConvId, setConfirmSpamConvId] = useState(null);
   const [isMarkingSpam, setIsMarkingSpam] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -4318,6 +4355,19 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             {/* NOTIFICATION PREFERENCES PANEL (Quiet Hours + Lock-Screen Privacy) */}
             {!currentConvId && showNotifSettings && (
               <div className="px-4 py-3 bg-[#151812] border-b border-white/10 space-y-2.5 text-xs flex-shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-white">Chat notifications</div>
+                    <div className="text-[11px] text-white/50">All chats on this device</div>
+                  </div>
+                  <button type="button" role="switch" aria-label="Chat notifications"
+                    aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
+                    disabled={chatPushEnabled === null || savingChatPush} onClick={handleChatPushToggle}
+                    className={`flex h-[22px] w-10 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-50 ${chatPushEnabled ? 'justify-end bg-[#70D100]' : 'justify-start bg-white/20'}`}>
+                    <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
+                  </button>
+                </div>
+                {chatPushStatus && <p role="status" className="text-[11px] text-amber-200">{chatPushStatus}</p>}
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-white">Hide preview on lock screen</div>
