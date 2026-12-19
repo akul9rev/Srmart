@@ -470,11 +470,6 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           <UserProfileModal onNavigate={navigate} />
         </Suspense>
       </ErrorBoundary>
-      {['/', '', '/browse'].includes(cleanPath) && !isChatDrawerOpen && !isAppInitializing && !isPasswordRecoveryMode && (
-        <Suspense fallback={null}>
-          <InstallPwaBanner isAppView={isAppView} />
-        </Suspense>
-      )}
       {!isAuthPage && currentUser && (
         <Suspense fallback={null}>
           <ChatAlertsPrompt
@@ -488,7 +483,15 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
           />
         </Suspense>
       )}
-      {!isAuthPage && <Footer currentPath={currentPath} onNavigate={navigate} />}
+      {!isAuthPage && (
+        <Footer currentPath={currentPath} onNavigate={navigate}>
+          {['/', '', '/browse'].includes(cleanPath) && !isChatDrawerOpen && !isAppInitializing && !isPasswordRecoveryMode && (
+            <Suspense fallback={null}>
+              <InstallPwaBanner isAppView={isAppView} home={cleanPath !== '/browse'} />
+            </Suspense>
+          )}
+        </Footer>
+      )}
     </div>
   );
 }

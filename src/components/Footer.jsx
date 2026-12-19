@@ -1,7 +1,7 @@
 import React from 'react';
 import { useIsAppView } from '../utils/deviceDetection';
 
-export default function Footer({ currentPath, onNavigate }) {
+export default function Footer({ currentPath, onNavigate, children }) {
   const isAppView = useIsAppView();
   const handleNav = (path, e) => {
     if (e) e.preventDefault();
@@ -20,6 +20,7 @@ export default function Footer({ currentPath, onNavigate }) {
 
   return (
     <>
+      {children}
       {/* MOBILE FOOTER: Compact Campus Links & Legal Compliance (Visible across mobile routes) */}
       {!isProductRoute && (
         <footer 

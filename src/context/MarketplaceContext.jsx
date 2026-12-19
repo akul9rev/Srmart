@@ -7928,29 +7928,28 @@ export function MarketplaceProvider({ children }) {
   // - Preserves sold items in place (with Sold Out status) across navigation until page reload
   // - Prevents new items arriving in background from disrupting active feed until page reload
   const filteredProducts = useMemo(() => {
-    const deletedIds = getDeletedListingIds();
     const sourceList = (Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0)
       ? sessionFeedProducts
       : (hasInitializedSessionFeedRef.current
         ? []
         : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
+    const cat = String(selectedCategory || 'All').trim().toLowerCase();
+    const isBooksFilter = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
+    const rawQ = String(searchQuery || '').toLowerCase().trim();
+    const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
     return sourceList.filter((product) => {
       if (!product || product.status === 'pending_review') return false;
 
-      const cat = String(selectedCategory || 'All').trim().toLowerCase();
       const productCat = String(product.category || '').trim().toLowerCase();
-      const isBooksFilter = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
       const isBooksProduct = ['books', 'books & notes', 'textbooks & notes'].includes(productCat);
       const matchesCategory =
         cat === 'all' ||
         (productCat && productCat === cat) ||
         (isBooksFilter && isBooksProduct);
 
-      const rawQ = String(searchQuery || '').toLowerCase().trim();
-      const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
-      const matchesSearch =
-        tokens.length === 0 ||
+      if (!matchesCategory) return false;
+      return tokens.length === 0 ||
         tokens.every((token) => {
           const specs = product.specifications || {};
           return (
@@ -7973,8 +7972,6 @@ export function MarketplaceProvider({ children }) {
             ((product.pickupLocation || product.pickup_location) && String(product.pickupLocation || product.pickup_location).toLowerCase().includes(token))
           );
         });
-
-      return matchesCategory && matchesSearch;
     });
   }, [sessionFeedProducts, products, selectedCategory, searchQuery]);
 

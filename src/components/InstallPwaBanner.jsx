@@ -42,7 +42,9 @@ function suppressed() {
   catch { return false; }
 }
 
-export default function InstallPwaBanner({ isAppView }) {
+export default function InstallPwaBanner({ isAppView, home }) {
+  const footerRef = React.useRef(null);
+  const [nearFooter, setNearFooter] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(() => {
     if (typeof window !== 'undefined' && window.__deferredPwaPrompt) {
       return window.__deferredPwaPrompt;
@@ -51,7 +53,7 @@ export default function InstallPwaBanner({ isAppView }) {
   });
 
   const [installed, setInstalled] = useState(isRunningStandalone);
-  const [showGuide, setShowGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(suppressed);
   const [visible, setVisible] = useState(false);
@@ -59,7 +61,18 @@ export default function InstallPwaBanner({ isAppView }) {
   const appleMobile = /iphone|ipad|ipod/i.test(ua) ||
     (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const safari = appleMobile && /webkit/i.test(ua) && !/crios|fxios|edgios|opios|duckduckgo|gsa/i.test(ua);
-  const eligible = !installed && !dismissed && (Boolean(deferredPrompt) || safari);
+  const eligible = !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
+
+  useEffect(() => {
+    if (!home || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
+      setNearFooter(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setNearFooter(entry.isIntersecting),
+      { rootMargin: '0px 0px 100px 0px' });
+    observer.observe(footerRef.current);
+    return () => observer.disconnect();
+  }, [home, installed]);
 
   function dismiss() {
     setDismissed(true);
@@ -87,7 +100,7 @@ export default function InstallPwaBanner({ isAppView }) {
   }, []);
 
   useEffect(() => {
-    if (!eligible) return;
+    if (!eligible) { setVisible(false); return; }
     let timer;
     let shown = false;
     const blocked = () => document.hidden || document.body.style.overflow === 'hidden' ||
@@ -122,11 +135,14 @@ export default function InstallPwaBanner({ isAppView }) {
     };
   }, [eligible]);
 
-  if (!eligible || !visible) return null;
+  if (installed) return null;
+  const guide = appleMobile
+    ? 'Open SRMART in Safari, tap Share, then Add to Home Screen.'
+    : 'Open your browser menu and look for Install app or Add to Home screen. If neither appears, try Chrome or Edge.';
 
-  async function install() {
+  async function install(surface) {
     if (!deferredPrompt) {
-      setShowGuide(open => !open);
+      setShowGuide(open => open === surface ? null : surface);
       return;
     }
     if (busy) return;
@@ -139,13 +155,32 @@ export default function InstallPwaBanner({ isAppView }) {
       if ((await deferredPrompt.userChoice)?.outcome === 'accepted') setInstalled(true);
       else dismiss();
     } catch {
-      // The browser may have withdrawn the offer. Wait for a fresh event.
+      setShowGuide('footer');
     } finally {
       setBusy(false);
     }
   }
 
   return (
+    <>
+    {home && (
+      <section ref={footerRef} aria-label="Get the SRMART app" className="bg-[#0b0d10] px-4 py-5 text-white">
+        <div className="mx-auto flex max-w-md items-center gap-3">
+          <img src="/images/pwa-192x192.png" alt="" width="44" height="44" className="shrink-0 rounded-xl ring-1 ring-white/15" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Get the SRMART app</p>
+            <p className="mt-0.5 text-xs text-white/65">Open SRMART in one tap.</p>
+          </div>
+          <button type="button" onClick={() => install('footer')} disabled={busy}
+            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'footer'}
+            className="min-h-11 shrink-0 rounded-full bg-[#70D100] px-5 text-sm font-bold text-black hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white">
+            Install
+          </button>
+        </div>
+        {showGuide === 'footer' && !deferredPrompt && <p role="status" className="mx-auto mt-3 max-w-md text-sm text-white/80">{guide}</p>}
+      </section>
+    )}
+    {eligible && visible && (
     <aside aria-label="Install SRMART" className={`fixed z-30 inset-x-2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] motion-safe:animate-fadeIn ${isAppView ? '' : 'md:left-6 md:right-auto md:bottom-6 md:w-96'}`}>
       <div className="mx-auto max-w-md rounded-2xl border border-[#70D100]/30 bg-[#10120f] p-2 text-white shadow-xl sm:p-3">
         <div className="flex items-center gap-2 sm:gap-3">
@@ -155,8 +190,8 @@ export default function InstallPwaBanner({ isAppView }) {
             <p className="text-sm font-semibold leading-tight sm:text-base">SRMART</p>
             <p className="mt-1 text-xs leading-snug text-white/70">Open from your home screen</p>
           </div>
-          <button type="button" onClick={install} disabled={busy}
-            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide}
+          <button type="button" onClick={() => install('banner')} disabled={busy}
+            aria-label="Install SRMART" aria-expanded={deferredPrompt ? undefined : showGuide === 'banner'}
             className="min-h-11 shrink-0 rounded-full bg-[#70D100] px-4 text-sm font-bold text-black transition-colors hover:bg-[#92e735] focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-white sm:px-5">
             Install
           </button>
@@ -167,12 +202,14 @@ export default function InstallPwaBanner({ isAppView }) {
             </svg>
           </button>
         </div>
-      {showGuide && (
+      {showGuide === 'banner' && (
         <p className="mt-3 border-t border-white/10 pt-3 text-sm text-white/80">
-          In Safari, tap Share, then Add to Home Screen.
+          {guide}
         </p>
       )}
       </div>
     </aside>
+    )}
+    </>
   );
 }

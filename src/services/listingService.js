@@ -1200,8 +1200,11 @@ export const listingService = {
     };
 
     try {
-      const results = await Promise.all(filesOrDataUrls.map((item, i) => processOne(item, i)));
-      return results.filter(Boolean);
+      // A slow sibling may still create an object after a faster upload fails.
+      const results = await Promise.allSettled(filesOrDataUrls.map(processOne));
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      return results.map(result => result.value).filter(Boolean);
     } catch (err) {
       // Clean up any newly uploaded files in this batch to prevent orphan storage leaks
       if (newStoragePaths.length > 0) {
@@ -1326,26 +1329,28 @@ export const listingService = {
       throw new Error('Please sign in with your student account to publish an item.');
     }
 
-    // Ensure seller profile row exists in public.profiles table (respecting email immutability)
-    try {
-      const { data: existingProf } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id', effectiveSellerId)
-        .maybeSingle();
+    const ensureProfile = async () => {
+      // Ensure seller profile row exists in public.profiles table (respecting email immutability)
+      try {
+        const { data: existingProf } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('id', effectiveSellerId)
+          .maybeSingle();
 
-      if (!existingProf) {
-        await supabase.from('profiles').insert({
-          id: effectiveSellerId,
-          full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
-          email: activeUser?.email || `${effectiveSellerId.slice(0, 8)}@srmist.edu.in`,
-          department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
-          year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
-        });
+        if (!existingProf) {
+          await supabase.from('profiles').insert({
+            id: effectiveSellerId,
+            full_name: listingData.sellerName || activeUser?.user_metadata?.full_name || 'SRM Student',
+            email: activeUser?.email || `${effectiveSellerId.slice(0, 8)}@srmist.edu.in`,
+            department: (listingData.sellerDepartment && listingData.sellerDepartment !== 'Engineering' && listingData.sellerDepartment !== '—') ? listingData.sellerDepartment : '—',
+            year_of_study: (listingData.sellerYear && listingData.sellerYear !== 'Student' && listingData.sellerYear !== '—') ? listingData.sellerYear : '—',
+          });
+        }
+      } catch (profErr) {
+        console.warn('Seller profile sync notice:', profErr);
       }
-    } catch (profErr) {
-      console.warn('Seller profile sync notice:', profErr);
-    }
+    };
 
     const slug = `${(listingData.title || 'item').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-6)}-${Math.random().toString(36).substring(2, 6)}`;
 
@@ -1418,10 +1423,20 @@ export const listingService = {
     }
 
     const uploadCache = new Map();
-
+    const targetCoverImage = listingData.specifications?.coverImage || listingData.coverImage;
+    const localCover = listingData.specifications?.coverViewImages?.[0] || targetCoverImage || sourceImages[0];
+    // Only speculate when the cover is a required photo. A failed crop may fall back
+    // to another image, so keep the existing canonical URL check for separate crops.
+    const parallelThumb = Boolean(localCover && seenSrc.has(localCover));
     try {
+      const [photos, thumbnailResult] = await Promise.allSettled([
+        this.uploadImages(effectiveSellerId, sourceImages, uploadCache),
+        parallelThumb ? this.uploadCardThumbnail(effectiveSellerId, localCover, uploadCache) : null,
+        ensureProfile(),
+      ]);
+      if (photos.status === 'rejected') throw photos.reason;
       if (sourceImages.length > 0) {
-        const imageUrls = await this.uploadImages(effectiveSellerId, sourceImages, uploadCache);
+        const imageUrls = photos.value;
         if (imageUrls.length !== sourceImages.length) throw new Error('A listing photo could not be uploaded. Please retry.');
         if (imageUrls.length > 0) {
           finalUrls = imageUrls;
@@ -1453,7 +1468,6 @@ export const listingService = {
 
       // 3. Upload and persist coverImage & original uncropped images if provided in specifications (reusing URLs without duplicate uploads)
       let uploadedCoverUrl = null;
-      const targetCoverImage = listingData.specifications?.coverImage || listingData.coverImage;
       if (targetCoverImage) {
         if (uploadCache.has(targetCoverImage)) {
           uploadedCoverUrl = this.normalizeStorageUrl(uploadCache.get(targetCoverImage));
@@ -1506,10 +1520,9 @@ export const listingService = {
 
       const effectiveCoverCropUrl = uploadedCoverViewImages?.[0] || uploadedCoverViewImages?.['0'];
       const targetCoverUrl = effectiveCoverCropUrl || uploadedCoverUrl || (finalUrls && finalUrls[0]) || null;
-      const localCover = listingData.specifications?.coverViewImages?.[0] || targetCoverImage || sourceImages[0];
       // Only associate the derivative with the actual uploaded canonical cover.
       if (targetCoverUrl && localCover && this.normalizeStorageUrl(uploadCache.get(localCover) || '') === this.normalizeStorageUrl(targetCoverUrl)) {
-        const thumbnail = await this.uploadCardThumbnail(effectiveSellerId, localCover, uploadCache);
+        const thumbnail = parallelThumb ? thumbnailResult.value : await this.uploadCardThumbnail(effectiveSellerId, localCover, uploadCache);
         if (thumbnail) uploadedCoverViewImages = { ...uploadedCoverViewImages, cardThumbnail: thumbnail };
       }
       if (targetCoverUrl || (originalUrls && originalUrls.length > 0) || uploadedCoverViewImages) {
