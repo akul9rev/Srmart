@@ -96,10 +96,10 @@ export default function BrowsePage({ onNavigate }) {
   const categoryLabel = selectedCategory && selectedCategory !== 'All' ? selectedCategory : null;
 
   const seoTitle = categoryLabel
-    ? `${categoryLabel} — Srmart`
+    ? `${categoryLabel} for SRM Students | SRMART`
     : searchQuery
-      ? `Search "${searchQuery}" — Srmart`
-      : 'Browse Listings — Srmart';
+      ? `Search "${searchQuery}" | SRMART`
+      : 'Browse SRM Campus Listings | SRMART';
 
   const seoDesc = categoryLabel
     ? `Find verified second-hand ${categoryLabel.toLowerCase()} on SRM Mart (SRMART). Buy and sell directly with SRM students across Kattankulathur, Ramapuram, and Vadapalani Chennai.`
