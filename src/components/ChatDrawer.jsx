@@ -4404,7 +4404,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-white">Chat notifications</div>
-                    <div className="text-[11px] text-white/50">SRMART alerts for all chats on this device. Delivery requires phone notifications too.</div>
+                    <div className="text-[11px] text-white/50">Also allow alerts in phone settings.</div>
                   </div>
                   <button type="button" role="switch" aria-label="Chat notifications"
                     aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
