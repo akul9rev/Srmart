@@ -1760,7 +1760,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="listing-actions flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 flex-wrap"
+                          className="flex items-center gap-2 sm:gap-2.5 relative z-10 w-full sm:w-auto justify-end pt-3 sm:pt-0 border-t sm:border-t-0 border-white/10 listing-actions sm:flex-wrap"
                         >
                           {!(isItemSold && isItemPastGrace) && (
                             <>
@@ -1805,7 +1805,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                       }`}
                                     title="Boost listing visibility"
                                   >
-                                    <svg aria-hidden="true" className="size-3 shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2 4 14h7l-1 8 10-12h-8z" /></svg>
+                                    <span>⚡</span>
                                     <span>{activeBoost.isActive ? 'Boosted' : 'Boost'}</span>
                                   </button>
                                 );
@@ -1822,8 +1822,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                                   : 'bg-red-500/20 text-red-300 hover:bg-red-500/30 border border-red-500/40'
                                   }`}
                               >
-                                <span className="sm:hidden">{isItemSold ? 'Re-list' : 'Mark sold'}</span>
-                                <span className="hidden sm:inline">{isItemSold ? 'Re-List' : 'Mark as Sold'}</span>
+                                {isItemSold ? 'Re-List' : 'Mark as Sold'}
                               </button>
                               )}
 
@@ -1847,7 +1846,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                             className="px-3.5 sm:px-4 py-2 sm:py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1.5"
                             title="Delete listing permanently"
                           >
-                            <svg aria-hidden="true" className="size-3 shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <polyline points="3 6 5 6 21 6" />
                               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                             </svg>

@@ -40,7 +40,8 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     return null;
   });
 
-  const [installed, setInstalled] = useState(isRunningStandalone);
+  const [installed, setInstalled] = useState(false);
+  const [standalone] = useState(isRunningStandalone);
   const [showGuide, setShowGuide] = useState(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(suppressed);
@@ -49,7 +50,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
   const appleMobile = /iphone|ipad|ipod/i.test(ua) ||
     (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const safari = appleMobile && /webkit/i.test(ua) && !/crios|fxios|edgios|opios|duckduckgo|gsa/i.test(ua);
-  const eligible = allowFloating && !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
+  const eligible = allowFloating && !standalone && !installed && !dismissed && !nearFooter && (Boolean(deferredPrompt) || safari);
 
   useEffect(() => {
     if (!showFooter || installed || !footerRef.current || typeof IntersectionObserver === 'undefined') {
@@ -123,7 +124,8 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     };
   }, [eligible]);
 
-  if (installed) return null;
+  // Keep manual install help available in mobile browsers even if an app is detected.
+  if (standalone || (installed && !isAppView)) return null;
   const guide = appleMobile
     ? 'Open SRMART in Safari, tap Share, then Add to Home Screen.'
     : 'Open your browser menu and look for Install app or Add to Home screen. If neither appears, try Chrome or Edge.';
