@@ -200,11 +200,12 @@ self.addEventListener('message', (event) => {
           const list = await self.registration.getNotifications({ tag: COMBINED_CHAT_TAG });
           for (const n of list) {
             const convCounts = { ...(n?.data?.convCounts || {}) };
-            if (!(convIdToRemove in convCounts)) {
+            const matchingKey = Object.keys(convCounts).find((k) => k.toLowerCase() === convIdToRemove.toLowerCase());
+            if (!matchingKey) {
               if (Object.keys(convCounts).length === 0) n.close();
               continue;
             }
-            delete convCounts[convIdToRemove];
+            delete convCounts[matchingKey];
             const remainingIds = Object.keys(convCounts);
             if (remainingIds.length === 0) {
               n.close();
@@ -495,8 +496,9 @@ self.addEventListener('push', (event) => {
       }
 
       // Spam and manual mute are independent so restoring a chat keeps its prior mute preference.
+      const normalizedConvId = conversationId.toLowerCase();
       if (conversationId && [prefs.mutedConvIds, prefs.spamConvIds].some(
-        ids => Array.isArray(ids) && ids.includes(conversationId)
+        ids => Array.isArray(ids) && ids.some((id) => String(id || '').trim().toLowerCase() === normalizedConvId)
       )) {
         return;
       }

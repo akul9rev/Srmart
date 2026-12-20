@@ -379,6 +379,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [chatPushEnabled, setChatPushEnabled] = useState(null);
   const [savingChatPush, setSavingChatPush] = useState(false);
+  const savingChatPushRef = useRef(false);
+  savingChatPushRef.current = savingChatPush;
   const [chatPushStatus, setChatPushStatus] = useState('');
   const [chatPushPermission, setChatPushPermission] = useState(getPushPermissionState);
   const pendingChatPushUser = useRef(null);
@@ -409,12 +411,13 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   }, []);
 
   useEffect(() => {
-    if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id || savingChatPush) return;
+    if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id) return;
     let active = true;
     let latestCheck = 0;
     let permissionStatus;
     const initialPermission = getPushPermissionState();
     const refresh = async () => {
+      if (savingChatPushRef.current) return;
       const check = ++latestCheck;
       const permission = getPushPermissionState();
       setChatPushPermission(permission);
@@ -428,12 +431,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
       try {
         const enabled = await getDeviceChatPushEnabled(currentUser.id);
-        if (!active || check !== latestCheck) return;
+        if (!active || check !== latestCheck || savingChatPushRef.current) return;
         const currentPermission = getPushPermissionState();
         setChatPushPermission(currentPermission);
         setChatPushEnabled(currentPermission === 'granted' && enabled);
       } catch {
-        if (active && check === latestCheck) {
+        if (active && check === latestCheck && !savingChatPushRef.current) {
           setChatPushEnabled(null);
           setChatPushStatus(status => status || 'Couldn’t check chat alerts. Tap the switch to retry.');
         }
@@ -462,7 +465,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       permissionStatus?.removeEventListener('change', refreshWhenVisible);
     };
-  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush, enableChatPush]);
+  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, enableChatPush]);
 
   const handleChatPushToggle = async () => {
     if (savingChatPush || !currentUser?.id) return;
@@ -474,6 +477,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
     setSavingChatPush(true);
     setChatPushStatus('');
+    pendingChatPushUser.current = null;
     try {
       if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
       setChatPushEnabled(false);
@@ -757,6 +761,22 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
   const chatMarkedSpam = Boolean(currentConvId && spamConvIds.some(id => String(id) === String(currentConvId)));
   const chatManuallyMuted = isConversationMuted(currentConvId, notifPrefs);
+
+  useEffect(() => {
+    if (!isChatDrawerOpen) return;
+    setNotifPrefs(getNotificationPrefs());
+  }, [isChatDrawerOpen, activeConversationId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (e) => {
+      if (!e.key || e.key === 'srmart_notif_prefs_v1') {
+        setNotifPrefs(getNotificationPrefs());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const chatMutedLabel = chatMarkedSpam ? 'Push notifications muted while in Spam' :
     chatManuallyMuted ? 'Unmute notifications' : 'Mute notifications';
   const currentConvIdRef = useRef(currentConvId);

@@ -252,19 +252,24 @@ export async function syncExistingPushSubscription(userId) {
   }
 }
 
-async function getDevicePushEndpoint({ requireUsable = false } = {}) {
-  if (getPushPermissionState() !== 'granted') return null;
-  const registration = await navigator.serviceWorker.getRegistration('/');
+async function getDevicePushEndpoint({ requireUsable = false, requireGranted = true } = {}) {
+  if (requireGranted && getPushPermissionState() !== 'granted') return null;
+  if (!isPushSupported()) return null;
+  let registration = await navigator.serviceWorker.getRegistration('/');
+  if (!registration) {
+    registration = await navigator.serviceWorker.getRegistration?.().catch(() => null);
+  }
   const subscription = await registration?.pushManager?.getSubscription();
   if (!subscription?.endpoint) return null;
   if (requireUsable) {
     if (isExpiredSubscription(subscription)) return null;
     if (subscription.options?.applicationServerKey) {
       const key = await getVapidPublicKey();
-      if (!key || !subscriptionUsesCurrentKey(subscription, key)) return null;
+      if (key && !subscriptionUsesCurrentKey(subscription, key)) return null;
     }
   }
-  return getPushPermissionState() === 'granted' ? subscription.endpoint : null;
+  if (requireGranted && getPushPermissionState() !== 'granted') return null;
+  return subscription.endpoint;
 }
 
 export async function getDeviceChatPushEnabled(userId) {
@@ -282,7 +287,7 @@ async function getSavedChatPushPreference(userId, endpoint) {
 
 export async function disableDeviceChatPush(userId) {
   if (!isSupabaseConfigured || !isUUID(String(userId))) return false;
-  const endpoint = await getDevicePushEndpoint();
+  const endpoint = await getDevicePushEndpoint({ requireGranted: false });
   if (!endpoint) return true;
   const { error } = await supabase.from('push_subscriptions')
     .update({ chat_enabled: false }).eq('user_id', userId).eq('endpoint', endpoint);

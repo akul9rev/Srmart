@@ -7,13 +7,25 @@ const DEFAULT_PREFS = {
   spamConvIds: [],
 };
 
+function sanitizeIdList(list, max = 500) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const clean = String(item || '').trim().toLowerCase();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 function sanitizePrefs(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
-    spamConvIds: Array.isArray(src.spamConvIds) ? [...new Set(src.spamConvIds.map(String))] : [],
-    mutedConvIds: Array.isArray(src.mutedConvIds)
-      ? Array.from(new Set(src.mutedConvIds.map((id) => String(id).trim()).filter(Boolean))).slice(0, 200)
-      : [],
+    spamConvIds: sanitizeIdList(src.spamConvIds, 500),
+    mutedConvIds: sanitizeIdList(src.mutedConvIds, 200),
   };
 }
 
@@ -45,11 +57,18 @@ export function syncNotificationPrefsToSW(prefs) {
         )
         .catch(() => {});
     }
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.controller.postMessage({
+    if ('serviceWorker' in navigator) {
+      const payload = {
         type: 'SYNC_NOTIF_PREFS',
         prefs: clean,
-      });
+      };
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage(payload);
+      } else {
+        navigator.serviceWorker.getRegistration?.('/').then((reg) => {
+          reg?.active?.postMessage?.(payload);
+        }).catch(() => {});
+      }
     }
   } catch {
     // Non-blocking
@@ -72,18 +91,18 @@ export function updateNotificationPrefs(patch) {
 
 export function isConversationMuted(convId, prefs = null) {
   if (!convId) return false;
-  const target = String(convId).trim();
+  const target = String(convId).trim().toLowerCase();
   const p = prefs || getNotificationPrefs();
-  return Array.isArray(p.mutedConvIds) && p.mutedConvIds.includes(target);
+  return Array.isArray(p.mutedConvIds) && p.mutedConvIds.some((id) => String(id).trim().toLowerCase() === target);
 }
 
 export function toggleMuteConversation(convId) {
   if (!convId) return { muted: false, prefs: getNotificationPrefs() };
-  const target = String(convId).trim();
+  const target = String(convId).trim().toLowerCase();
   const current = getNotificationPrefs();
-  const exists = current.mutedConvIds.includes(target);
+  const exists = current.mutedConvIds.some((id) => String(id).trim().toLowerCase() === target);
   const nextMutedIds = exists
-    ? current.mutedConvIds.filter((id) => id !== target)
+    ? current.mutedConvIds.filter((id) => String(id).trim().toLowerCase() !== target)
     : [...current.mutedConvIds, target];
   const next = updateNotificationPrefs({ mutedConvIds: nextMutedIds });
   if (!exists) {
