@@ -1,7 +1,7 @@
 import { ArrowLeft, Bell, BellOff, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import PrivateChatPhoto from './PrivateChatPhoto';
 import { shouldFollowChatAppend, unreadAnchorFromMessages, applyIncomingReadBoundary, startUnreadBannerDismissal, isUnreadMarkerVisible } from '../utils/chatUnread';
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { useMarketplace, getDeletedListingIds } from '../context/MarketplaceContext';
 import { chatService } from '../services/chatService';
@@ -381,9 +381,32 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [savingChatPush, setSavingChatPush] = useState(false);
   const [chatPushStatus, setChatPushStatus] = useState('');
   const [chatPushPermission, setChatPushPermission] = useState(getPushPermissionState);
+  const pendingChatPushUser = useRef(null);
   const chatPushMessage = ['denied', 'unsupported'].includes(chatPushPermission)
     ? getPushSetupMessage(chatPushPermission)
     : chatPushStatus;
+
+  const enableChatPush = useCallback(async (userId, permission) => {
+    pendingChatPushUser.current = null;
+    setSavingChatPush(true);
+    setChatPushStatus(permission === 'default'
+      ? 'Choose Allow if asked. If no prompt appears, check your browser settings.'
+      : 'Turning on chat notifications…');
+    try {
+      const result = await subscribeToPushNotifications(userId, { enableChat: true });
+      const currentPermission = getPushPermissionState();
+      if (result.reason === 'dismissed' || (permission === 'denied' && result.reason === 'denied')) {
+        pendingChatPushUser.current = userId;
+      }
+      setChatPushPermission(currentPermission);
+      setChatPushEnabled(result.ok && currentPermission === 'granted');
+      setChatPushStatus(result.ok ? '' : getPushSetupMessage(result.reason));
+    } catch {
+      setChatPushStatus('Could not save your chat notification setting. Try again.');
+    } finally {
+      setSavingChatPush(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id || savingChatPush) return;
@@ -397,6 +420,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       setChatPushPermission(permission);
       if (permission !== 'granted') {
         setChatPushEnabled(false);
+        return;
+      }
+      if (pendingChatPushUser.current === currentUser.id) {
+        void enableChatPush(currentUser.id, permission);
         return;
       }
       try {
@@ -414,7 +441,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     };
     const refreshWhenVisible = () => {
       if (document.hidden) return;
-      setChatPushStatus('');
+      if (!pendingChatPushUser.current) setChatPushStatus('');
       void refresh();
     };
     void refresh();
@@ -435,25 +462,21 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       permissionStatus?.removeEventListener('change', refreshWhenVisible);
     };
-  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush]);
+  }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush, enableChatPush]);
 
   const handleChatPushToggle = async () => {
     if (savingChatPush || !currentUser?.id) return;
+    const permission = getPushPermissionState();
+    setChatPushPermission(permission);
+    if (permission !== 'granted' || !chatPushEnabled) {
+      await enableChatPush(currentUser.id, permission);
+      return;
+    }
     setSavingChatPush(true);
     setChatPushStatus('');
     try {
-      const permission = getPushPermissionState();
-      setChatPushPermission(permission);
-      if (permission === 'granted' && chatPushEnabled) {
-        if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
-        setChatPushEnabled(false);
-      } else {
-        const result = await subscribeToPushNotifications(currentUser.id, { enableChat: true });
-        const currentPermission = getPushPermissionState();
-        setChatPushPermission(currentPermission);
-        setChatPushEnabled(result.ok && currentPermission === 'granted');
-        if (!result.ok) setChatPushStatus(getPushSetupMessage(result.reason));
-      }
+      if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
+      setChatPushEnabled(false);
     } catch {
       setChatPushStatus('Could not save your chat notification setting. Try again.');
     } finally {
@@ -4405,7 +4428,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                   aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
                   aria-describedby={chatPushMessage ? 'chat-push-help' : undefined}
                   disabled={savingChatPush || !currentUser?.id} onClick={handleChatPushToggle}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 text-left disabled:opacity-50">
+                  className="flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 text-left disabled:opacity-50">
                   <span className="font-semibold text-white">Chat notifications</span>
                   <span aria-hidden="true" className={`flex h-[22px] w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${chatPushEnabled ? 'justify-end bg-[#70D100]' : 'justify-start bg-white/20'}`}>
                     <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />

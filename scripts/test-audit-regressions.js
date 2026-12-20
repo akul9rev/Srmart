@@ -155,6 +155,18 @@ test('chat push can be enabled after site permission is restored', async t => {
   notification.permission = 'default';
   assert.deepEqual(await enable(), { ok: false, reason: 'dismissed' });
   assert.equal(prompts, 1);
+
+  const requestMock = t.mock.method(notification, 'requestPermission', () => new Promise(() => {}));
+  const originalSetTimeout = globalThis.setTimeout;
+  const timeoutMock = t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) =>
+    originalSetTimeout(callback, delay === 20000 ? 0 : delay, ...args));
+  try {
+    assert.deepEqual(await enable(), { ok: false, reason: 'dismissed' });
+  } finally {
+    timeoutMock.mock.restore();
+    requestMock.mock.restore();
+  }
+
   notification.permission = 'granted';
   assert.deepEqual(await enable(), { ok: false, reason: 'push_denied' });
   assert.equal(written, 0);

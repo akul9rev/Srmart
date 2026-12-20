@@ -129,9 +129,20 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     return { ok: false, reason: 'auth_required' };
   }
 
-  const permission = Notification.permission === 'default'
-    ? await Notification.requestPermission()
-    : Notification.permission;
+  let permission = getPushPermissionState();
+  if (permission === 'default') {
+    let timeout;
+    try {
+      permission = await Promise.race([
+        Notification.requestPermission(),
+        new Promise(resolve => {
+          timeout = setTimeout(() => resolve(getPushPermissionState()), 20000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   if (permission !== 'granted') {
     return { ok: false, reason: permission === 'denied' ? 'denied' : 'dismissed' };
@@ -240,7 +251,10 @@ export function getPushSetupMessage(reason) {
     return 'Allow SRMART notifications in your phone or browser settings, then try again.';
   }
   if (reason === 'unsupported') return 'Push notifications are unavailable in this browser.';
-  if (reason === 'dismissed') return 'Allow notifications in the browser prompt to continue.';
+  if (reason === 'dismissed') return 'If no prompt appeared, allow notifications for SRMART in your browser settings.';
+  if (reason === 'not_configured') return 'Chat alerts are temporarily unavailable. Try again later.';
+  if (reason === 'sw_unavailable') return 'Close and reopen SRMART, then try again.';
+  if (reason === 'save_failed') return 'Couldn’t save chat alerts. Check your connection and try again.';
   return 'Notifications could not be enabled. Please try again.';
 }
 
