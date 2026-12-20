@@ -127,7 +127,8 @@ export async function onRequest(context) {
   }
 
   const cache = caches.default;
-  const cacheKey = new Request(`${BASE_URL}/sitemap.xml`, { method: 'GET' });
+  // Ignore sitemap responses cached before the product fetch was required.
+  const cacheKey = new Request(`${BASE_URL}/sitemap.xml?cacheVersion=2`, { method: 'GET' });
 
   try {
     const cached = await cache.match(cacheKey);
@@ -139,6 +140,7 @@ export async function onRequest(context) {
   } catch (e) {}
 
   const entries = buildStaticEntries();
+  let catalogLoaded = false;
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
@@ -157,8 +159,9 @@ export async function onRequest(context) {
       }
     );
     if (res.ok) {
-      const rows = await res.json().catch(() => []);
+      const rows = await res.json();
       if (Array.isArray(rows)) {
+        catalogLoaded = true;
         const seen = new Set();
         for (const row of rows) {
           const slug = typeof row?.slug === 'string' ? row.slug.trim() : '';
@@ -184,14 +187,16 @@ export async function onRequest(context) {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+      'Cache-Control': catalogLoaded ? 'public, max-age=3600, s-maxage=3600' : 'no-store',
       'Access-Control-Allow-Origin': '*',
     },
   });
 
-  try {
-    context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
-  } catch (e) {}
+  if (catalogLoaded) {
+    try {
+      context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+    } catch (e) {}
+  }
 
   return request.method === 'HEAD'
     ? new Response(null, { status: 200, headers: response.headers })

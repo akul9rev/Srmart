@@ -11,7 +11,7 @@ export default function ProcessPage({ onNavigate }) {
   });
 
   const [activeTab, setActiveTab] = useState(0);
-  const [formSubmitted, setFormSubmitted] = useState(false);
+  const [emailLaunchRequested, setEmailLaunchRequested] = useState(false);
   const [formError, setFormError] = useState('');
   const [supportName, setSupportName] = useState('');
   const [supportEmail, setSupportEmail] = useState('');
@@ -31,6 +31,7 @@ export default function ProcessPage({ onNavigate }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setFormError('');
+    setEmailLaunchRequested(false);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setFormError("You're offline. Connect to Wi-Fi or mobile data to open email support.");
       return;
@@ -47,12 +48,7 @@ export default function ProcessPage({ onNavigate }) {
     const body = encodeURIComponent(`Name: ${cleanName}\nEmail: ${cleanEmail}\nDepartment/Hostel: ${cleanDept}\n\nQuery:\n${cleanMsg}`);
     try {
       window.location.href = `mailto:support@srmart.in?subject=${subject}&body=${body}`;
-      setFormSubmitted(true);
-      setSupportName('');
-      setSupportEmail('');
-      setSupportDept('');
-      setSupportMessage('');
-      setTimeout(() => setFormSubmitted(false), 5000);
+      setEmailLaunchRequested(true);
     } catch {
       setFormError('Unable to open your email app. Please write directly to support@srmart.in.');
     }
@@ -292,9 +288,9 @@ export default function ProcessPage({ onNavigate }) {
                     {formError}
                   </div>
                 )}
-                {formSubmitted && (
-                  <div className="p-4 bg-[#70D100]/20 border border-[#70D100] text-black rounded-xl text-sm font-medium">
-                    Email draft opened for support@srmart.in! Send the email in your mail app to reach SRMART support.
+                {emailLaunchRequested && (
+                  <div role="status" className="p-4 bg-[#70D100]/20 border border-[#70D100] text-black rounded-xl text-sm font-medium">
+                    Send the draft from your email app. If it didn’t open, copy your message and email support@srmart.in.
                   </div>
                 )}
                 <input 
@@ -335,7 +331,7 @@ export default function ProcessPage({ onNavigate }) {
                       type="submit" 
                       className="inline-flex items-center gap-2 font-medium text-sm leading-normal whitespace-nowrap transition-colors bg-[#111] text-white px-4 py-2 rounded-[39px] hover:bg-[#111]/90 uppercase w-full sm:w-auto justify-center cursor-pointer"
                     >
-                      Submit
+                      Open Email App
                     </button>
                   </div>
                 </div>

@@ -189,9 +189,8 @@ export function clearPublishDraft(userId, editId) {
     try { window.sessionStorage.removeItem(k); } catch (e) {}
     try { window.localStorage.removeItem(k); } catch (e) {}
   }
-  try { window.sessionStorage.removeItem('srmart_publish_preview_new'); } catch (e) {}
+  try { window.sessionStorage.removeItem(`srmart_publish_preview_${editId || 'new'}`); } catch (e) {}
   if (editId) {
-    try { window.sessionStorage.removeItem(`srmart_publish_preview_${editId}`); } catch (e) {}
     try { window.localStorage.removeItem(`discarded_draft_${editId}`); } catch (e) {}
     try { window.sessionStorage.removeItem(`discarded_draft_${editId}`); } catch (e) {}
   }

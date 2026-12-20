@@ -158,8 +158,8 @@ const normalizeRoutePath = (path) => {
 };
 const isAuthRoutePath = (path) => AUTH_ROUTES.has(normalizeRoutePath(path));
 
-function NotFoundPage({ onNavigate }) {
-  useSEO({ title: 'Page not found', noindex: true });
+function NotFoundPage({ onNavigate, pathname }) {
+  useSEO({ title: 'Page not found | SRMART', description: 'This page could not be found on SRMART.', canonicalPath: pathname, noindex: true });
   return (
     <section className="mx-auto max-w-xl px-6 py-28 text-center">
       <h1 className="text-3xl font-bold">Page not found</h1>
@@ -881,7 +881,7 @@ export default function App() {
       case '/':
         return <HomePage onNavigate={navigate} />;
       default:
-        return <NotFoundPage onNavigate={navigate} />;
+        return <NotFoundPage onNavigate={navigate} pathname={rawCleanPath} />;
     }
   };
 

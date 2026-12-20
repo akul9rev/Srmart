@@ -60,6 +60,17 @@ const STATIC_ROUTE_META = {
   },
 };
 
+// These paths are still supported by the client router.
+const STATIC_ROUTE_ALIASES = new Map([
+  ['/privacy-policy', '/privacy'],
+  ['/privacy.html', '/privacy'],
+  ['/legal/privacy', '/privacy'],
+  ['/terms-of-service', '/terms'],
+  ['/cancellation-policy', '/refund-policy'],
+  ['/refund', '/refund-policy'],
+  ['/contact-us', '/contact'],
+]);
+
 const VALID_CATEGORIES = new Set([
   'Flat Deals',
   'Lab & Uniforms',
@@ -75,6 +86,7 @@ const VALID_CATEGORIES = new Set([
 ]);
 
 function shouldBypass(pathname) {
+  if (STATIC_ROUTE_ALIASES.has(pathname.replace(/\/+$/, '').toLowerCase())) return false;
   if (
     pathname.startsWith('/api/') ||
     pathname.startsWith('/storage/') ||
@@ -132,14 +144,21 @@ function resolveStaticMeta(url) {
     };
   }
 
-  if (STATIC_ROUTE_META[lower]) {
+  const staticMeta = Object.hasOwn(STATIC_ROUTE_META, lower)
+    ? STATIC_ROUTE_META[lower] : STATIC_ROUTE_META[STATIC_ROUTE_ALIASES.get(lower)];
+  if (staticMeta) {
     return {
-      ...STATIC_ROUTE_META[lower],
+      ...staticMeta,
       robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
     };
   }
 
-  return null;
+  return {
+    title: 'Page not found | SRMART',
+    description: 'This page could not be found on SRMART.',
+    robots: 'noindex, nofollow',
+    canonical: `${BASE_URL}${pathname}`,
+  };
 }
 
 async function resolveProductMeta(slug, env, context) {

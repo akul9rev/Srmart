@@ -6,6 +6,8 @@ import { onRequest as storageProxy } from '../functions/storage/[[path]].js';
 import { onRequestPost as chatPhoto } from '../functions/api/chat-photo.js';
 import { onRequestPost as priceDrop } from '../functions/api/push/price-drop.js';
 import { onRequestPost as notifyChat } from '../functions/api/push/notify.js';
+import { onRequest as renderSeo } from '../functions/_middleware.js';
+import { onRequest as renderSitemap } from '../functions/sitemap.xml.js';
 import { createServer } from 'vite';
 import { encodeChatPhotoReference, parseChatPhotoReference } from '../src/utils/chatPhoto.js';
 
@@ -17,6 +19,62 @@ const env = {
   VITE_SUPABASE_ANON_KEY: 'public-key',
   SUPABASE_SERVICE_ROLE_KEY: 'service-key',
 };
+
+function mockWorkerGlobal(t, name, value) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, name, previous);
+    else delete globalThis[name];
+  });
+}
+
+test('unknown HTML routes arrive with noindex and supported aliases retain their canonical metadata', async t => {
+  const metadata = {};
+  mockWorkerGlobal(t, 'HTMLRewriter', class {
+    on(selector, handler) {
+      handler.element({
+        setInnerContent: value => { metadata[selector] = value; },
+        setAttribute: (_, value) => { metadata[selector] = value; },
+      });
+      return this;
+    }
+    transform(response) { return response; }
+  });
+  const visit = pathname => renderSeo({
+    request: new Request(`https://srmart.pages.dev${pathname}`),
+    next: () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }),
+    env,
+  });
+  await visit('/missing-campus-page');
+  assert.equal(metadata['meta[name="robots"]'], 'noindex, nofollow');
+  assert.equal(metadata.title, 'Page not found | SRMART');
+  await visit('/privacy.html');
+  assert.match(metadata['meta[name="robots"]'], /^index, follow/);
+  assert.equal(metadata['link[rel="canonical"]'], 'https://srmart.pages.dev/privacy');
+});
+
+test('sitemap never caches an outage fallback and recovers product links on the next request', async t => {
+  const cacheWrites = [];
+  mockWorkerGlobal(t, 'caches', {
+    default: { match: async () => null, put: async (_key, response) => { cacheWrites.push(response); } },
+  });
+  let upstream = () => new Response(null, { status: 503 });
+  t.mock.method(globalThis, 'fetch', async () => upstream());
+  const visit = () => renderSitemap({ request: new Request('https://srmart.pages.dev/sitemap.xml'), env, waitUntil() {} });
+  const unavailable = await visit();
+  assert.equal(unavailable.headers.get('Cache-Control'), 'no-store');
+  assert.doesNotMatch(await unavailable.text(), /\/product\//);
+
+  upstream = () => new Response('bad JSON', { status: 200 });
+  assert.equal((await visit()).headers.get('Cache-Control'), 'no-store');
+  assert.equal(cacheWrites.length, 0);
+
+  upstream = () => Response.json([{ slug: 'sample-listing', updated_at: '2026-12-20' }]);
+  const available = await visit();
+  assert.match(await available.text(), /\/product\/sample-listing/);
+  assert.equal(cacheWrites.length, 1);
+});
 
 test('chat push is suppressed for Spam and when the spam lookup fails', async t => {
   for (const lookup of [() => Response.json([{ id }]), () => new Response(null, { status: 503 })]) {
@@ -49,6 +107,61 @@ test('chat push is suppressed for Spam and when the spam lookup fails', async t 
       fetchMock.mock.restore();
     }
   }
+});
+
+test('chat push can be enabled after site permission is restored', async t => {
+  const app = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(() => app.close());
+  const { subscribeToPushNotifications } = await app.ssrLoadModule('/src/services/pushService.js');
+  const { supabase } = await app.ssrLoadModule('/src/lib/supabaseClient.js');
+  let prompts = 0;
+  const notification = {
+    permission: 'denied',
+    async requestPermission() {
+      prompts += 1;
+      return this.permission;
+    },
+  };
+  const subscription = { toJSON: () => ({ endpoint: 'https://push.test/chat', keys: { p256dh: 'test-key', auth: 'test-auth' } }) };
+  let pushAllowed = false;
+  let written = 0;
+  const registration = { pushManager: {
+    permissionState: async () => 'denied',
+    getSubscription: async () => null,
+    subscribe: async () => {
+      if (!pushAllowed) throw new DOMException('Push blocked by browser', 'NotAllowedError');
+      return subscription;
+    },
+  } };
+  mockWorkerGlobal(t, 'Notification', notification);
+  mockWorkerGlobal(t, 'window', { Notification: notification, PushManager: {}, atob });
+  mockWorkerGlobal(t, 'navigator', { serviceWorker: {
+    getRegistration: async () => registration,
+    ready: Promise.resolve(registration),
+  } });
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ publicKey: 'AQ' }));
+  t.mock.method(supabase, 'from', table => {
+    assert.equal(table, 'push_subscriptions');
+    return { upsert: async payload => {
+      assert.equal(payload.chat_enabled, true);
+      written += 1;
+      return { error: null };
+    } };
+  });
+
+  const enable = () => subscribeToPushNotifications(id, { enableChat: true });
+  assert.deepEqual(await enable(), { ok: false, reason: 'denied' });
+  assert.equal(prompts, 0);
+  notification.permission = 'default';
+  assert.deepEqual(await enable(), { ok: false, reason: 'dismissed' });
+  assert.equal(prompts, 1);
+  notification.permission = 'granted';
+  assert.deepEqual(await enable(), { ok: false, reason: 'push_denied' });
+  assert.equal(written, 0);
+  pushAllowed = true;
+  assert.deepEqual(await enable(), { ok: true, reason: null });
+  assert.equal(written, 1);
+  assert.equal(prompts, 1);
 });
 
 test('reporting resolves a listing slug and uses the signed-in reporter', async t => {

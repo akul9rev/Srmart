@@ -841,20 +841,21 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   };
 
   const handleSellAnotherItem = () => {
+    if (editId) {
+      setPublishedItem(null);
+      handleNav('/publish');
+      return;
+    }
     setBoostPublishedModalOpen(false);
     setPublishedItem(null);
     setEditingItem(null);
     initialEditSnapshotRef.current = null;
     isInitialEditLoadedRef.current = false;
-    if (editId) handleNav('/publish');
-    else if (window.location.search) window.history.replaceState({}, '', '/publish');
-    clearPublishDraft(currentUser?.id, editId);
-    clearPublishDraft(currentUser?.id, null);
+    if (window.location.search) window.history.replaceState({}, '', '/publish');
     resetForm();
     setShowPreview(false);
     try {
       sessionStorage.removeItem('srmart_publish_preview_new');
-      if (editId) sessionStorage.removeItem(`srmart_publish_preview_${editId}`);
     } catch (e) { }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1792,21 +1793,16 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           return;
         }
 
-        // When re-listing an item marked sold, restore status to available and clear auto-delete timers.
-        if (targetEditing.status === 'sold' || targetEditing.status === 'hidden') {
-          payload.status = 'available';
-          payload.sold_at = null;
-          payload.auto_delete_at = null;
-        }
-
         const savedRes = await updateProduct(targetEditing.id, payload);
         if (!savedRes) throw new Error('Your edit could not be confirmed. Your draft is still available.');
         if (savedRes.status === 'pending_review') {
           const message = savedRes.reviewMessage || 'Your changes could not be published. Please try again.';
           throw Object.assign(new Error(message), { publishMessage: message });
         }
-        unmarkListingAsDeletedLocal(targetEditing.id);
-        if (targetEditing.slug) unmarkListingAsDeletedLocal(targetEditing.slug);
+        if (savedRes.status === 'available') {
+          unmarkListingAsDeletedLocal(targetEditing.id);
+          if (targetEditing.slug) unmarkListingAsDeletedLocal(targetEditing.slug);
+        }
         setPublishedItem(savedRes);
       } else {
         const newItem = await addProduct(payload);
@@ -2000,7 +1996,9 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
               {editingItem ? 'Listing Updated' : 'Listing Published'}
             </h2>
             <p className="text-white/60 text-xs sm:text-sm mt-1 max-w-sm mx-auto">
-              Your item is now live and visible to students across campus.
+              {publishedItem.status === 'available'
+                ? 'Your item is live and visible to students across campus.'
+                : 'Your changes were saved.'}
             </p>
 
             {/* Minimal Product Summary Row */}
@@ -2081,7 +2079,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             </div>
 
             {/* Optional Post-Publish Boost Upgrade */}
-            {publishedItem.status !== 'sold' && (() => {
+            {publishedItem.status === 'available' && (() => {
               const activeBoost = getActiveBoostInfo(publishedItem);
               return (
                 <div className="mt-4 pt-4 border-t border-white/10">

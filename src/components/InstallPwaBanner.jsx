@@ -92,7 +92,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     let shown = false;
     const blocked = () => document.hidden || document.body.style.overflow === 'hidden' ||
       document.activeElement?.matches('input, textarea, select, [contenteditable="true"]') ||
-      document.querySelector('dialog[open], [role="dialog"], [aria-modal="true"], .razorpay-container:not([style*="display: none"])');
+      document.querySelector('dialog[open]:not([aria-hidden="true"]), [role="dialog"]:not([aria-hidden="true"]):not([hidden]):not([inert]), [aria-modal="true"]:not([aria-hidden="true"]), .razorpay-container:not([style*="display: none"])');
     const check = () => {
       if (blocked()) {
         clearTimeout(timer);
@@ -109,7 +109,7 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
       }
     };
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'role'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'aria-hidden', 'hidden', 'inert', 'role'] });
     const bodyObserver = new MutationObserver(check);
     bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['style'] });
     for (const event of ['focusin', 'focusout', 'visibilitychange']) document.addEventListener(event, check);
@@ -122,7 +122,6 @@ export default function InstallPwaBanner({ isAppView, showFooter, allowFloating 
     };
   }, [eligible]);
 
-  // Keep manual install help available in mobile browsers even if an app is detected.
   if (standalone || installed) return null;
   const guide = appleMobile
     ? 'Open SRMART in Safari, tap Share, then Add to Home Screen.'
