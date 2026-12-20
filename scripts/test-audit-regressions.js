@@ -177,11 +177,14 @@ test('chat push can be enabled after site permission is restored', async t => {
   assert.equal(written, 0);
   pushAllowed = true;
   transientFailures = 2;
-  assert.deepEqual(await enable(), { ok: false, reason: 'push_unavailable' });
+  assert.deepEqual(await enable(), { ok: false, reason: 'push_unavailable', detail: 'subscribe/AbortError' });
   assert.equal(written, 0);
   transientFailures = 1;
   assert.deepEqual(await enable(), { ok: true, reason: null });
   assert.equal(written, 1);
+  registration.pushManager.getSubscription = async () => { throw new DOMException('Lookup failed', 'AbortError'); };
+  assert.equal((await enable()).ok, true);
+  assert.equal(written, 2);
   assert.equal(prompts, 1);
 });
 

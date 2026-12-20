@@ -400,7 +400,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
       setChatPushPermission(currentPermission);
       setChatPushEnabled(result.ok && currentPermission === 'granted');
-      setChatPushStatus(result.ok ? '' : getPushSetupMessage(result.reason));
+      setChatPushStatus(result.ok ? '' : getPushSetupMessage(result.reason, result.detail));
     } catch {
       setChatPushStatus('Could not save your chat notification setting. Try again.');
     } finally {
@@ -435,7 +435,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       } catch {
         if (active && check === latestCheck) {
           setChatPushEnabled(null);
-          setChatPushStatus('Couldn’t check chat alerts. Tap the switch to retry.');
+          setChatPushStatus(status => status || 'Couldn’t check chat alerts. Tap the switch to retry.');
         }
       }
     };
