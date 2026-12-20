@@ -143,6 +143,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     pinnedConvIds,
     togglePinConv,
     spamConvIds = [],
+    mutedConvIds = [],
+    toggleMuteConv,
     markConvAsSpam,
     unmarkConvSpam,
     submitReport,
@@ -760,7 +762,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
   const chatMarkedSpam = Boolean(currentConvId && spamConvIds.some(id => String(id) === String(currentConvId)));
-  const chatManuallyMuted = isConversationMuted(currentConvId, notifPrefs);
+  const chatManuallyMuted = Boolean(
+    currentConvId &&
+    mutedConvIds.some((id) => String(id).trim().toLowerCase() === String(currentConvId).trim().toLowerCase())
+  );
 
   useEffect(() => {
     if (!isChatDrawerOpen) return;
@@ -4315,10 +4320,18 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       title={chatMutedLabel}
                       aria-pressed={chatManuallyMuted || chatMarkedSpam}
                       disabled={chatMarkedSpam}
-                      onClick={() => {
-                        const result = toggleMuteConversation(currentConvId);
-                        setNotifPrefs(result.prefs);
-                        showToast(result.muted ? 'Conversation muted' : 'Notifications unmuted');
+                      onClick={async () => {
+                        if (typeof toggleMuteConv === 'function') {
+                          const result = await toggleMuteConv(currentConvId);
+                          setNotifPrefs(getNotificationPrefs());
+                          if (!result?.error) {
+                            showToast(result?.muted ? 'Conversation muted' : 'Notifications unmuted');
+                          }
+                        } else {
+                          const result = toggleMuteConversation(currentConvId);
+                          setNotifPrefs(result.prefs);
+                          showToast(result.muted ? 'Conversation muted' : 'Notifications unmuted');
+                        }
                       }}
                       className={`${headerActionClass} ${chatManuallyMuted || chatMarkedSpam ? 'text-[#70D100]' : 'text-white/60'}`}
                     >

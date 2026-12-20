@@ -1377,6 +1377,15 @@ export function MarketplaceProvider({ children }) {
   };
 
   const spamChangeRevisionRef = useRef(0);
+  const mutedChangeRevisionRef = useRef(0);
+  const [mutedConvIds, setMutedConvIds] = useState(() => getNotificationPrefs().mutedConvIds || []);
+  useEffect(() => {
+    try {
+      updateNotificationPrefs({ mutedConvIds: currentUser?.id ? mutedConvIds : [] });
+    } catch (err) {
+      console.warn('Error persisting muted conversations:', err);
+    }
+  }, [mutedConvIds, currentUser?.id]);
   const [spamConvIds, setSpamConvIds] = useState(() => {
     try {
       const saved = localStorage.getItem('srmart_spam_conv_ids');
@@ -1533,6 +1542,59 @@ export function MarketplaceProvider({ children }) {
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [currentUser?.id]);
+
+  // Cross-device sync: Load cloud muted conversations for active user
+  useEffect(() => {
+    if (!currentUser?.id || !isSupabaseConfigured) return;
+    let cancelled = false;
+    const revision = mutedChangeRevisionRef.current;
+    chatService.getMutedConversationIds(currentUser.id).then((cloudIds) => {
+      if (!cancelled && revision === mutedChangeRevisionRef.current) setMutedConvIds(cloudIds);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
+
+  const toggleMuteConv = async (convId) => {
+    if (!convId) return { muted: false };
+    const strId = String(convId).trim().toLowerCase();
+    const currentlyMuted = mutedConvIds.some((id) => String(id).trim().toLowerCase() === strId);
+    const nextMuted = !currentlyMuted;
+
+    if (isSupabaseConfigured && currentUser?.id && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const msg = "You're offline. Connect to update mute settings.";
+      showToast({ type: 'error', title: "You're offline", message: msg });
+      return { muted: currentlyMuted, error: msg };
+    }
+
+    mutedChangeRevisionRef.current++;
+    setMutedConvIds((prev) => {
+      const filtered = prev.filter((id) => String(id).trim().toLowerCase() !== strId);
+      return nextMuted ? [...filtered, strId] : filtered;
+    });
+    if (nextMuted) {
+      dismissConversationPushNotification(strId);
+    }
+
+    if (currentUser?.id && isSupabaseConfigured) {
+      try {
+        if (nextMuted) {
+          await chatService.muteConversation(currentUser.id, strId);
+        } else {
+          await chatService.unmuteConversation(currentUser.id, strId);
+        }
+      } catch (err) {
+        setMutedConvIds((prev) => {
+          const filtered = prev.filter((id) => String(id).trim().toLowerCase() !== strId);
+          return currentlyMuted ? [...filtered, strId] : filtered;
+        });
+        const norm = normalizeError(err, 'chat');
+        showToast({ type: 'error', title: norm.title, message: norm.message });
+        return { muted: currentlyMuted, error: norm.message };
+      }
+    }
+
+    return { muted: nextMuted };
+  };
 
   // Cross-device sync: Listen to realtime changes on user_spam_conversations (consolidated into userChatChannel)
 
@@ -4987,6 +5049,28 @@ export function MarketplaceProvider({ children }) {
               }
             }
           )
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'user_muted_conversations',
+              filter: `user_id=eq.${currentUser.id}`,
+            },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id).toLowerCase() : null;
+                if (cid) {
+                  setMutedConvIds((prev) => (prev.some((id) => String(id).toLowerCase() === cid) ? prev : [...prev, cid]));
+                }
+              } else if (payload.eventType === 'DELETE') {
+                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id).toLowerCase() : null;
+                if (cid) {
+                  setMutedConvIds((prev) => prev.filter((id) => String(id).toLowerCase() !== cid));
+                }
+              }
+            }
+          )
         const activeInbox = userChatChannel;
         activeInbox.subscribe((status, err) => {
           if (!wantsInbox() || activeInbox !== userChatChannel) return;
@@ -8030,6 +8114,8 @@ export function MarketplaceProvider({ children }) {
         setSpamConvIds,
         markConvAsSpam,
         unmarkConvSpam,
+        mutedConvIds,
+        toggleMuteConv,
         openOwnerRequestsForProduct,
         openChatForProduct,
         addMessageToActiveChat,

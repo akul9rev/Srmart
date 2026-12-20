@@ -2760,4 +2760,75 @@ export const chatService = {
 
     return true;
   },
+
+  /**
+   * Cross-device sync: Fetch all muted conversation IDs for the authenticated user
+   */
+  async getMutedConversationIds(userId) {
+    if (!isSupabaseConfigured || !isUUID(String(userId))) return [];
+    const ids = [];
+    let cursor = null;
+    for (;;) {
+      let query = supabase.from('user_muted_conversations')
+        .select('conversation_id').eq('user_id', userId).order('conversation_id').limit(200);
+      if (cursor) query = query.gt('conversation_id', cursor);
+      const { data, error } = await query;
+      if (error) throw error;
+      ids.push(...(data || []).map((row) => String(row.conversation_id).toLowerCase()));
+      if (!data || data.length < 200) return ids;
+      cursor = data.at(-1).conversation_id;
+    }
+  },
+
+  /**
+   * Cross-device sync: Mute a conversation in Supabase
+   */
+  async muteConversation(userId, conversationId) {
+    if (!isUUID(String(userId)) || !isUUID(String(conversationId))) {
+      throw new Error('This conversation is not ready.');
+    }
+    const strUserId = String(userId);
+    const strConvId = String(conversationId).toLowerCase();
+    if (isSupabaseConfigured) {
+      const { error } = await supabase.from('user_muted_conversations').upsert(
+        { user_id: strUserId, conversation_id: strConvId },
+        { onConflict: 'user_id,conversation_id', ignoreDuplicates: true }
+      );
+      if (error) throw error;
+    }
+    try {
+      const userChan = this.getOrCreateUserChannel(strUserId);
+      this.sendBroadcast(userChan, 'mute_updated', {
+        action: 'mute',
+        conversationId: strConvId,
+        userId: strUserId,
+      });
+    } catch (e) { }
+    return true;
+  },
+
+  /**
+   * Cross-device sync: Unmute a conversation in Supabase
+   */
+  async unmuteConversation(userId, conversationId) {
+    if (!isUUID(String(userId)) || !isUUID(String(conversationId))) {
+      throw new Error('This conversation is not ready.');
+    }
+    const strUserId = String(userId);
+    const strConvId = String(conversationId).toLowerCase();
+    if (isSupabaseConfigured) {
+      const { error } = await supabase.from('user_muted_conversations').delete()
+        .eq('user_id', strUserId).eq('conversation_id', strConvId);
+      if (error) throw error;
+    }
+    try {
+      const userChan = this.getOrCreateUserChannel(strUserId);
+      this.sendBroadcast(userChan, 'mute_updated', {
+        action: 'unmute',
+        conversationId: strConvId,
+        userId: strUserId,
+      });
+    } catch (e) { }
+    return true;
+  },
 };
