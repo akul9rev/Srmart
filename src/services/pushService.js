@@ -203,11 +203,21 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
         sub = await reg.pushManager.subscribe(options);
       } catch (error) {
         if (!['AbortError', 'InvalidStateError'].includes(error?.name)) throw error;
-        await new Promise(resolve => setTimeout(resolve, 400));
+        await new Promise(resolve => setTimeout(resolve, 800));
         if (getPushPermissionState() !== 'granted') return { ok: false, reason: 'permission_changed' };
         const current = await getReadyServiceWorkerRegistration();
         if (!current?.pushManager) return { ok: false, reason: 'sw_unavailable' };
-        sub = await current.pushManager.subscribe(options);
+        try {
+          const existing = await current.pushManager.getSubscription();
+          if (existing && subscriptionUsesCurrentKey(existing, vapidKey) && !isExpiredSubscription(existing)) {
+            sub = existing;
+          }
+        } catch {
+          // Proceed to retry subscribe() below.
+        }
+        if (!sub) {
+          sub = await current.pushManager.subscribe(options);
+        }
       }
     }
   } catch (error) {
