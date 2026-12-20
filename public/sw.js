@@ -6,10 +6,32 @@ const COMBINED_CHAT_TAG = 'srmart-chat-inbox';
 const seenPushKeys = new Set();
 
 function formatCombinedChatNotification(convCounts) {
-  const total = Object.values(convCounts || {}).reduce((sum, entry) => sum + (Number(entry?.count) || 1), 0);
+  const entries = Object.values(convCounts || {});
+  const total = entries.reduce((sum, entry) => sum + (Number(entry?.count) || 1), 0);
+  const names = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const clean = String(entry?.senderName || '').trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      names.push(clean);
+    }
+  }
+
+  let title;
+  if (names.length === 1) {
+    title = names[0];
+  } else if (names.length === 2) {
+    title = `${names[0]} & ${names[1]}`;
+  } else if (names.length > 2) {
+    title = `${names[0]}, ${names[1]} + ${names.length - 2} more`;
+  } else {
+    title = total > 1 ? 'New messages on SRMART' : 'New message on SRMART';
+  }
+
   return {
-    title: total > 1 ? 'New messages on SRMART' : 'New message on SRMART',
-    body: total > 1 ? `${total} new messages. Tap to open.` : 'You have a new message. Tap to open.',
+    title: title.slice(0, 80),
+    body: total > 1 ? `${total} new messages` : '1 new message',
   };
 }
 const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
@@ -564,8 +586,10 @@ self.addEventListener('push', (event) => {
         }
 
         const previousCount = Number(convCounts[conversationId]?.count) || 0;
+        const previousName = String(convCounts[conversationId]?.senderName || '').trim();
         convCounts[conversationId] = {
           count: previousCount + 1,
+          senderName: senderName || previousName || 'SRMART Student',
         };
         const convIds = Object.keys(convCounts);
         nextCount = Object.values(convCounts).reduce((sum, e) => sum + (Number(e?.count) || 1), 0);
