@@ -14,7 +14,7 @@ import { copyTextToClipboard } from '../utils/clipboardUtils';
 import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
-import { combinePushPermission, disableDeviceChatPush, getDeviceChatPushEnabled, getDevicePushPermission, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
+import { disableDeviceChatPush, getDeviceChatPushEnabled, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
 import { rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
@@ -380,31 +380,31 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [chatPushEnabled, setChatPushEnabled] = useState(null);
   const [savingChatPush, setSavingChatPush] = useState(false);
   const [chatPushStatus, setChatPushStatus] = useState('');
-  const chatPermissionRef = useRef(null);
-  const readChatPermission = () => combinePushPermission(getPushPermissionState(), chatPermissionRef.current?.state);
+  const [chatPushPermission, setChatPushPermission] = useState(getPushPermissionState);
+  const chatPushPermissionMessage = ['denied', 'unsupported'].includes(chatPushPermission)
+    ? getPushSetupMessage(chatPushPermission)
+    : '';
 
   useEffect(() => {
     if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id || savingChatPush) return;
     let active = true;
     let latestCheck = 0;
     let permissionStatus;
+    const initialPermission = getPushPermissionState();
     const refresh = async () => {
       const check = ++latestCheck;
-      const devicePermission = await getDevicePushPermission(readChatPermission());
-      if (!active || check !== latestCheck) return;
-      const permission = combinePushPermission(readChatPermission(), devicePermission);
+      const permission = getPushPermissionState();
+      setChatPushPermission(permission);
       if (permission !== 'granted') {
         setChatPushEnabled(false);
-        if (permission !== 'default') setChatPushStatus(getPushSetupMessage(permission));
-        else setChatPushStatus(status => status === getPushSetupMessage('denied') ? '' : status);
         return;
       }
       try {
         const enabled = await getDeviceChatPushEnabled(currentUser.id);
         if (!active || check !== latestCheck) return;
-        const currentPermission = readChatPermission();
+        const currentPermission = getPushPermissionState();
+        setChatPushPermission(currentPermission);
         setChatPushEnabled(currentPermission === 'granted' && enabled);
-        setChatPushStatus(currentPermission === 'denied' ? getPushSetupMessage(currentPermission) : '');
       } catch {
         if (active && check === latestCheck) {
           setChatPushEnabled(null);
@@ -412,24 +412,28 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         }
       }
     };
-    const refreshWhenVisible = () => { if (!document.hidden) void refresh(); };
+    const refreshWhenVisible = () => {
+      if (document.hidden) return;
+      setChatPushStatus('');
+      void refresh();
+    };
     void refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refreshWhenVisible);
+    window.addEventListener('pageshow', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     navigator.permissions?.query?.({ name: 'notifications' }).then(status => {
       if (!active) return;
       permissionStatus = status;
-      chatPermissionRef.current = status;
-      permissionStatus.addEventListener('change', refresh);
-      void refresh();
+      // Use this only as a signal to re-read the browser's current permission.
+      permissionStatus.addEventListener('change', refreshWhenVisible);
+      if (getPushPermissionState() !== initialPermission) refreshWhenVisible();
     }).catch(() => {});
     return () => {
       active = false;
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refreshWhenVisible);
+      window.removeEventListener('pageshow', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
-      permissionStatus?.removeEventListener('change', refresh);
+      permissionStatus?.removeEventListener('change', refreshWhenVisible);
     };
   }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush]);
 
@@ -438,21 +442,21 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     setSavingChatPush(true);
     setChatPushStatus('');
     try {
-      if (readChatPermission() === 'denied') {
+      const permission = getPushPermissionState();
+      setChatPushPermission(permission);
+      if (permission === 'denied' || permission === 'unsupported') {
         setChatPushEnabled(false);
-        setChatPushStatus(getPushSetupMessage('denied'));
         return;
       }
-      if (chatPushEnabled) {
+      if (permission === 'granted' && chatPushEnabled) {
         if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
         setChatPushEnabled(false);
       } else {
         const result = await subscribeToPushNotifications(currentUser.id, { enableChat: true });
-        if (result.ok) {
-          const permission = await getDevicePushPermission(readChatPermission());
-          setChatPushEnabled(permission === 'granted');
-          if (permission === 'denied') setChatPushStatus(getPushSetupMessage(permission));
-        } else setChatPushStatus(getPushSetupMessage(result.reason));
+        const currentPermission = getPushPermissionState();
+        setChatPushPermission(currentPermission);
+        setChatPushEnabled(result.ok && currentPermission === 'granted');
+        if (!result.ok) setChatPushStatus(getPushSetupMessage(result.reason));
       }
     } catch {
       setChatPushStatus('Could not save your chat notification setting. Try again.');
@@ -4413,7 +4417,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                     <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
                   </button>
                 </div>
-                {chatPushStatus && <p role="status" className="text-[11px] text-amber-200">{chatPushStatus}</p>}
+                {(chatPushPermissionMessage || chatPushStatus) && (
+                  <p role="status" className="text-[11px] text-amber-200">{chatPushPermissionMessage || chatPushStatus}</p>
+                )}
               </div>
             )}
 

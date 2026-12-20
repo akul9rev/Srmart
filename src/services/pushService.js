@@ -38,25 +38,6 @@ export function getPushPermissionState() {
   return Notification.permission; // 'default' | 'granted' | 'denied'
 }
 
-export function combinePushPermission(sitePermission, reportedPermission) {
-  if (sitePermission === 'unsupported') return sitePermission;
-  if (sitePermission === 'denied' || reportedPermission === 'denied') return 'denied';
-  if (sitePermission === 'default' || reportedPermission === 'prompt' || reportedPermission === 'default') return 'default';
-  return sitePermission;
-}
-
-export async function getDevicePushPermission(sitePermission = getPushPermissionState()) {
-  if (sitePermission !== 'granted') return sitePermission;
-  try {
-    const registration = await navigator.serviceWorker.getRegistration('/');
-    const state = await registration?.pushManager?.permissionState?.({ userVisibleOnly: true });
-    return combinePushPermission(getPushPermissionState(), state);
-  } catch {
-    // Some browsers only expose the site's notification permission.
-    return getPushPermissionState();
-  }
-}
-
 export function isIOSBrowserWithoutInstall() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
   const ua = (navigator.userAgent || '').toLowerCase();
@@ -90,6 +71,10 @@ export async function getVapidPublicKey() {
 function subscriptionUsesCurrentKey(subscription, publicKey) {
   const key = subscription?.options?.applicationServerKey;
   return !key || bufferToBase64Url(key) === publicKey.replace(/=+$/, '');
+}
+
+function isExpiredSubscription(subscription) {
+  return subscription?.expirationTime != null && subscription.expirationTime <= Date.now();
 }
 
 async function getReadyServiceWorkerRegistration() {
@@ -162,25 +147,34 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     return { ok: false, reason: 'sw_unavailable' };
   }
 
-  if (await getDevicePushPermission() !== 'granted') {
+  if (getPushPermissionState() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
   let sub = await reg.pushManager.getSubscription();
-  if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) ||
-    (sub.expirationTime != null && sub.expirationTime <= Date.now()))) {
-    if (!enableChat) enableChat = await getDeviceChatPushEnabled(userId);
+  if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) || isExpiredSubscription(sub))) {
+    if (!enableChat && sub.endpoint) enableChat = await getSavedChatPushPreference(userId, sub.endpoint);
     await sub.unsubscribe();
     sub = null;
   }
   if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidKey),
-    });
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+      });
+    } catch (error) {
+      if (error?.name === 'NotAllowedError') {
+        return { ok: false, reason: getPushPermissionState() === 'denied' ? 'denied' : 'push_denied' };
+      }
+      throw error;
+    }
   }
 
+  if (getPushPermissionState() !== 'granted') {
+    return { ok: false, reason: 'permission_changed' };
+  }
   const saved = await upsertBrowserSubscription(userId, sub, enableChat);
-  if (Notification.permission !== 'granted') {
+  if (getPushPermissionState() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
   return { ok: saved, reason: saved ? null : 'save_failed' };
@@ -193,7 +187,7 @@ export async function syncExistingPushSubscription(userId) {
     const reg = await navigator.serviceWorker.getRegistration('/');
     if (!reg?.pushManager) return false;
     const sub = await reg.pushManager.getSubscription();
-    if (!sub) return false;
+    if (!sub || isExpiredSubscription(sub)) return false;
     const vapidKey = await getVapidPublicKey();
     if (!vapidKey || !subscriptionUsesCurrentKey(sub, vapidKey)) return false;
     return await upsertBrowserSubscription(userId, sub);
@@ -203,16 +197,28 @@ export async function syncExistingPushSubscription(userId) {
   }
 }
 
-async function getDevicePushEndpoint() {
+async function getDevicePushEndpoint({ requireUsable = false } = {}) {
   if (getPushPermissionState() !== 'granted') return null;
   const registration = await navigator.serviceWorker.getRegistration('/');
-  return (await registration?.pushManager?.getSubscription())?.endpoint || null;
+  const subscription = await registration?.pushManager?.getSubscription();
+  if (!subscription?.endpoint) return null;
+  if (requireUsable) {
+    if (isExpiredSubscription(subscription)) return null;
+    if (subscription.options?.applicationServerKey) {
+      const key = await getVapidPublicKey();
+      if (!key || !subscriptionUsesCurrentKey(subscription, key)) return null;
+    }
+  }
+  return getPushPermissionState() === 'granted' ? subscription.endpoint : null;
 }
 
 export async function getDeviceChatPushEnabled(userId) {
   if (!isSupabaseConfigured || !isUUID(String(userId))) return false;
-  const endpoint = await getDevicePushEndpoint();
-  if (!endpoint) return false;
+  const endpoint = await getDevicePushEndpoint({ requireUsable: true });
+  return endpoint ? getSavedChatPushPreference(userId, endpoint) : false;
+}
+
+async function getSavedChatPushPreference(userId, endpoint) {
   const { data, error } = await supabase.from('push_subscriptions')
     .select('chat_enabled').eq('user_id', userId).eq('endpoint', endpoint).maybeSingle();
   if (error) throw error;
@@ -231,6 +237,7 @@ export async function disableDeviceChatPush(userId) {
 export function getPushSetupMessage(reason) {
   if (isIOSBrowserWithoutInstall()) return 'Add SRMART to your Home Screen, then open the app to enable notifications.';
   if (reason === 'denied') return 'Notifications are blocked. Check your phone’s notification settings and SRMART’s site permissions.';
+  if (reason === 'push_denied') return 'Your browser couldn’t enable chat alerts. Check notifications for SRMART and your browser in your phone settings, then try again.';
   if (reason === 'permission_changed') return 'Notifications were turned off. Allow them in your browser’s site settings and try again.';
   if (reason === 'unsupported') return 'Push notifications are unavailable in this browser.';
   if (reason === 'dismissed') return 'Allow notifications in the browser prompt to continue.';
