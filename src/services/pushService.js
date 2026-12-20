@@ -80,13 +80,21 @@ function isExpiredSubscription(subscription) {
 async function getReadyServiceWorkerRegistration() {
   if (!('serviceWorker' in navigator)) return null;
   let reg = await navigator.serviceWorker.getRegistration('/');
+  if (reg?.active?.state === 'activated') return reg;
   if (!reg) {
     reg = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   }
-  return await Promise.race([
-    navigator.serviceWorker.ready,
-    new Promise((resolve) => setTimeout(() => resolve(reg), 4000)),
-  ]);
+  let timeout;
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(resolve => {
+        timeout = setTimeout(() => resolve(reg.active?.state === 'activated' ? reg : null), 8000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function upsertBrowserSubscription(userId, subscription, enableChat = false) {
@@ -139,6 +147,9 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
           timeout = setTimeout(() => resolve(getPushPermissionState()), 20000);
         }),
       ]);
+    } catch (error) {
+      console.warn('[PUSH] Permission request failed:', error?.name);
+      permission = getPushPermissionState();
     } finally {
       clearTimeout(timeout);
     }
@@ -153,7 +164,13 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     return { ok: false, reason: 'not_configured' };
   }
 
-  const reg = await getReadyServiceWorkerRegistration();
+  let reg;
+  try {
+    reg = await getReadyServiceWorkerRegistration();
+  } catch (error) {
+    console.warn('[PUSH] Service worker setup failed:', error?.name);
+    return { ok: false, reason: 'sw_unavailable' };
+  }
   if (!reg?.pushManager) {
     return { ok: false, reason: 'sw_unavailable' };
   }
@@ -161,30 +178,45 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
   if (getPushPermissionState() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
-  let sub = await reg.pushManager.getSubscription();
-  if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) || isExpiredSubscription(sub))) {
-    if (!enableChat && sub.endpoint) enableChat = await getSavedChatPushPreference(userId, sub.endpoint);
-    await sub.unsubscribe();
-    sub = null;
-  }
-  if (!sub) {
-    try {
-      sub = await reg.pushManager.subscribe({
+  let sub;
+  try {
+    sub = await reg.pushManager.getSubscription();
+    if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) || isExpiredSubscription(sub))) {
+      if (!enableChat && sub.endpoint) enableChat = await getSavedChatPushPreference(userId, sub.endpoint);
+      await sub.unsubscribe();
+      sub = null;
+    }
+    if (!sub) {
+      const options = {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
-    } catch (error) {
-      if (error?.name === 'NotAllowedError') {
-        return { ok: false, reason: getPushPermissionState() === 'denied' ? 'denied' : 'push_denied' };
+      };
+      try {
+        sub = await reg.pushManager.subscribe(options);
+      } catch (error) {
+        if (error?.name !== 'AbortError') throw error;
+        await new Promise(resolve => setTimeout(resolve, 400));
+        if (getPushPermissionState() !== 'granted') return { ok: false, reason: 'permission_changed' };
+        sub = await reg.pushManager.subscribe(options);
       }
-      throw error;
     }
+  } catch (error) {
+    console.warn('[PUSH] Device subscription failed:', error?.name);
+    if (getPushPermissionState() === 'denied') return { ok: false, reason: 'denied' };
+    if (error?.name === 'NotAllowedError') return { ok: false, reason: 'push_denied' };
+    return { ok: false, reason: 'push_unavailable' };
   }
 
   if (getPushPermissionState() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
-  const saved = await upsertBrowserSubscription(userId, sub, enableChat);
+  let saved;
+  try {
+    saved = await upsertBrowserSubscription(userId, sub, enableChat);
+  } catch (error) {
+    console.warn('[PUSH] Could not save device subscription:', error?.name);
+    return { ok: false, reason: 'save_failed' };
+  }
   if (getPushPermissionState() !== 'granted') {
     return { ok: false, reason: 'permission_changed' };
   }
@@ -254,6 +286,7 @@ export function getPushSetupMessage(reason) {
   if (reason === 'dismissed') return 'If no prompt appeared, allow notifications for SRMART in your browser settings.';
   if (reason === 'not_configured') return 'Chat alerts are temporarily unavailable. Try again later.';
   if (reason === 'sw_unavailable') return 'Close and reopen SRMART, then try again.';
+  if (reason === 'push_unavailable') return 'Your browser couldn’t register this device for chat alerts. Check your connection and try again.';
   if (reason === 'save_failed') return 'Couldn’t save chat alerts. Check your connection and try again.';
   return 'Notifications could not be enabled. Please try again.';
 }

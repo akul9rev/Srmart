@@ -124,12 +124,17 @@ test('chat push can be enabled after site permission is restored', async t => {
   };
   const subscription = { toJSON: () => ({ endpoint: 'https://push.test/chat', keys: { p256dh: 'test-key', auth: 'test-auth' } }) };
   let pushAllowed = false;
+  let transientFailures = 0;
   let written = 0;
   const registration = { pushManager: {
     permissionState: async () => 'denied',
     getSubscription: async () => null,
     subscribe: async () => {
       if (!pushAllowed) throw new DOMException('Push blocked by browser', 'NotAllowedError');
+      if (transientFailures > 0) {
+        transientFailures -= 1;
+        throw new DOMException('Push service unavailable', 'AbortError');
+      }
       return subscription;
     },
   } };
@@ -171,6 +176,10 @@ test('chat push can be enabled after site permission is restored', async t => {
   assert.deepEqual(await enable(), { ok: false, reason: 'push_denied' });
   assert.equal(written, 0);
   pushAllowed = true;
+  transientFailures = 2;
+  assert.deepEqual(await enable(), { ok: false, reason: 'push_unavailable' });
+  assert.equal(written, 0);
+  transientFailures = 1;
   assert.deepEqual(await enable(), { ok: true, reason: null });
   assert.equal(written, 1);
   assert.equal(prompts, 1);
