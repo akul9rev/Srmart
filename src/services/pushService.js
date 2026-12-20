@@ -236,9 +236,9 @@ export async function disableDeviceChatPush(userId) {
 
 export function getPushSetupMessage(reason) {
   if (isIOSBrowserWithoutInstall()) return 'Add SRMART to your Home Screen, then open the app to enable notifications.';
-  if (reason === 'denied') return 'Notifications are blocked. Check your phone’s notification settings and SRMART’s site permissions.';
-  if (reason === 'push_denied') return 'Your browser couldn’t enable chat alerts. Check notifications for SRMART and your browser in your phone settings, then try again.';
-  if (reason === 'permission_changed') return 'Notifications were turned off. Allow them in your browser’s site settings and try again.';
+  if (reason === 'denied' || reason === 'push_denied' || reason === 'permission_changed') {
+    return 'Allow SRMART notifications in your phone or browser settings, then try again.';
+  }
   if (reason === 'unsupported') return 'Push notifications are unavailable in this browser.';
   if (reason === 'dismissed') return 'Allow notifications in the browser prompt to continue.';
   return 'Notifications could not be enabled. Please try again.';

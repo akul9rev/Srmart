@@ -381,9 +381,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const [savingChatPush, setSavingChatPush] = useState(false);
   const [chatPushStatus, setChatPushStatus] = useState('');
   const [chatPushPermission, setChatPushPermission] = useState(getPushPermissionState);
-  const chatPushPermissionMessage = ['denied', 'unsupported'].includes(chatPushPermission)
+  const chatPushMessage = ['denied', 'unsupported'].includes(chatPushPermission)
     ? getPushSetupMessage(chatPushPermission)
-    : '';
+    : chatPushStatus;
 
   useEffect(() => {
     if (!showNotifSettings || !isChatDrawerOpen || !currentUser?.id || savingChatPush) return;
@@ -408,7 +408,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       } catch {
         if (active && check === latestCheck) {
           setChatPushEnabled(null);
-          setChatPushStatus('Could not load the setting. Close and reopen notification settings to retry.');
+          setChatPushStatus('Couldn’t check chat alerts. Tap the switch to retry.');
         }
       }
     };
@@ -438,16 +438,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   }, [showNotifSettings, isChatDrawerOpen, currentUser?.id, savingChatPush]);
 
   const handleChatPushToggle = async () => {
-    if (savingChatPush || chatPushEnabled === null || !currentUser?.id) return;
+    if (savingChatPush || !currentUser?.id) return;
     setSavingChatPush(true);
     setChatPushStatus('');
     try {
       const permission = getPushPermissionState();
       setChatPushPermission(permission);
-      if (permission === 'denied' || permission === 'unsupported') {
-        setChatPushEnabled(false);
-        return;
-      }
       if (permission === 'granted' && chatPushEnabled) {
         if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
         setChatPushEnabled(false);
@@ -4404,21 +4400,19 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
             {/* CHAT NOTIFICATIONS */}
             {!currentConvId && showNotifSettings && (
-              <div className="px-4 py-3 bg-[#151812] border-b border-white/10 space-y-2.5 text-xs flex-shrink-0">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-white">Chat notifications</div>
-                    <div className="text-[11px] text-white/50">To get chat alerts, turn on notifications here and in your phone settings.</div>
-                  </div>
-                  <button type="button" role="switch" aria-label="Chat notifications"
-                    aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
-                    disabled={chatPushEnabled === null || savingChatPush} onClick={handleChatPushToggle}
-                    className={`flex h-[22px] w-10 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-50 ${chatPushEnabled ? 'justify-end bg-[#70D100]' : 'justify-start bg-white/20'}`}>
+              <div className="px-4 pb-1 bg-[#151812] border-b border-white/10 text-xs flex-shrink-0">
+                <button type="button" role="switch"
+                  aria-checked={chatPushEnabled === true} aria-busy={savingChatPush}
+                  aria-describedby={chatPushMessage ? 'chat-push-help' : undefined}
+                  disabled={savingChatPush || !currentUser?.id} onClick={handleChatPushToggle}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 text-left disabled:opacity-50">
+                  <span className="font-semibold text-white">Chat notifications</span>
+                  <span aria-hidden="true" className={`flex h-[22px] w-10 shrink-0 items-center rounded-full p-0.5 transition-colors ${chatPushEnabled ? 'justify-end bg-[#70D100]' : 'justify-start bg-white/20'}`}>
                     <span className="size-[18px] shrink-0 rounded-full bg-black shadow" />
-                  </button>
-                </div>
-                {(chatPushPermissionMessage || chatPushStatus) && (
-                  <p role="status" className="text-[11px] text-amber-200">{chatPushPermissionMessage || chatPushStatus}</p>
+                  </span>
+                </button>
+                {chatPushMessage && (
+                  <p id="chat-push-help" role="status" className="pb-2 text-[11px] text-white/65">{chatPushMessage}</p>
                 )}
               </div>
             )}
