@@ -144,6 +144,7 @@ export async function onRequest(context) {
       if (bypassCache) {
         try {
           await cache.delete(cacheKey);
+          await cache.delete(new Request(`${url.origin}/__seo_product/${encodeURIComponent(cleanSlug.toLowerCase())}`));
         } catch (e) {}
       }
       return new Response(JSON.stringify({ error: 'Not found' }), {

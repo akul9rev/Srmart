@@ -291,9 +291,10 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
       if (!verifyRes.ok || !verifyPayload?.verified) {
         const err = new Error(verifyPayload?.error || 'Payment verification failed. Tap Retry Verification.');
         err.status = verifyRes.status;
-        if (verifyPayload?.refundState === 'refunded') {
+        if (['refunded', 'partial_refund', 'failed'].includes(verifyPayload?.refundState)) {
           clearPendingBoostVerification(pendingPayload.listingId);
-          err.paymentRefunded = true;
+          err.paymentRefunded = verifyPayload.refundState === 'refunded';
+          err.refundState = verifyPayload.refundState;
         } else {
           err.pendingVerification = pendingPayload;
         }

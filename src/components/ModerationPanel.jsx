@@ -8,12 +8,12 @@ const button = 'min-h-9 px-3 rounded-xl border border-white/20 hover:bg-white/10
 const card = 'rounded-2xl bg-[#10120e] border border-white/10 p-4 text-white text-sm space-y-3 break-words';
 const date = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function Pages({ offset, count, onChange }) {
-  if (!offset && count < 20) return null;
+function Pages({ offset, hasMore, onChange }) {
+  if (!offset && !hasMore) return null;
   return (
     <div className="flex gap-2 pt-1">
-      {offset > 0 && <button type="button" className={button} onClick={() => onChange(offset - 20)}>Previous</button>}
-      {count === 20 && <button type="button" className={button} onClick={() => onChange(offset + 20)}>Next</button>}
+      {offset > 0 && <button type="button" className={button} onClick={() => onChange(Math.max(0, offset - 20))}>Previous</button>}
+      {hasMore && <button type="button" className={button} onClick={() => onChange(offset + 20)}>Next</button>}
     </div>
   );
 }
@@ -34,11 +34,13 @@ function loadDismissedRemovals(userId) {
 
 export default function ModerationPanel({ userId }) {
   const [inbox, setInbox] = useState(null);
+  const [inboxError, setInboxError] = useState(false);
   const [noticeOffset, setNoticeOffset] = useState(0);
   const [dismissedRemovalIds, setDismissedRemovalIds] = useState(() => loadDismissedRemovals(userId));
   const [showDismissWarning, setShowDismissWarning] = useState(false);
   const [selectedRemovalReason, setSelectedRemovalReason] = useState('');
   const [noticeError, setNoticeError] = useState('');
+  const [recentlyRemovedSeller, setRecentlyRemovedSeller] = useState(null);
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get('moderation') === 'reports' ? 'reports' : '');
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState([]);
@@ -51,8 +53,15 @@ export default function ModerationPanel({ userId }) {
 
   useEffect(() => {
     let active = true;
+    setInboxError(false);
     supabase.rpc('my_moderation', { p_action: 'inbox', p_offset: noticeOffset }).then(({ data, error }) => {
-      if (active && !error) setInbox(data);
+      if (!active) return;
+      if (error || !data) {
+        setInboxError(true);
+      } else {
+        setInbox(data);
+        setInboxError(false);
+      }
     });
     return () => { active = false; };
   }, [userId, noticeOffset, revision]);
@@ -125,7 +134,17 @@ export default function ModerationPanel({ userId }) {
             headers: { 'Cache-Control': 'no-cache' },
           }).catch(() => {});
         }
+        if (pending.sellerId && pending.sellerId !== userId && !pending.sellerSuspended) {
+          setRecentlyRemovedSeller({
+            id: pending.sellerId,
+            name: pending.sellerName || 'Seller',
+            listingTitle: pending.listingTitle || 'listing',
+          });
+        }
         setExpandedListingId(null);
+      }
+      if (action === 'block' && recentlyRemovedSeller?.id === targetId) {
+        setRecentlyRemovedSeller(null);
       }
       setPending(null);
       setSelectedRemovalReason('');
@@ -226,11 +245,27 @@ export default function ModerationPanel({ userId }) {
     setShowDismissWarning(false);
   };
 
-  if (!inbox) return null;
-  const hasMoreNotices = inbox.notices.length === 20 || noticeOffset > 0;
+  if (!inbox) {
+    if (!inboxError) return null;
+    return (
+      <section className={card} aria-label="Moderation status">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-red-300">Couldn’t load moderation notices right now.</p>
+          <button type="button" className={button} onClick={() => setRevision(value => value + 1)}>
+            Retry
+          </button>
+        </div>
+      </section>
+    );
+  }
+  const hasMoreNotices = Boolean(inbox.notices_has_more);
+  const totalListRows = Number(rows[0]?.total_rows);
+  const listHasMore = Number.isFinite(totalListRows) && totalListRows > 0
+    ? offset + rows.length < totalListRows
+    : rows.length === 20;
   return (
     <>
-      {(visibleNotices.length > 0 || hasMoreNotices || noticeError) && (
+      {(visibleNotices.length > 0 || hasMoreNotices || noticeOffset > 0 || noticeError) && (
         <section className="rounded-2xl bg-[#10120e] border border-amber-400/25 p-4 text-white text-sm space-y-3 break-words shadow-lg">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -274,7 +309,7 @@ export default function ModerationPanel({ userId }) {
           </div>
 
           {noticeError && <p role="alert" className="text-red-300 text-xs">{noticeError}</p>}
-          <Pages offset={noticeOffset} count={inbox.notices.length} onChange={setNoticeOffset} />
+          <Pages offset={noticeOffset} hasMore={hasMoreNotices} onChange={setNoticeOffset} />
         </section>
       )}
 
@@ -355,6 +390,36 @@ export default function ModerationPanel({ userId }) {
 
           {tab === 'reports' && (
             <div className="space-y-2.5">
+              {recentlyRemovedSeller && (
+                <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <p className="text-xs text-amber-100">
+                    Removed <strong>{recentlyRemovedSeller.listingTitle}</strong>. Want to block <strong>{recentlyRemovedSeller.name}</strong> too?
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      className={`${button} text-red-300 border-red-400/40 hover:bg-red-500/20`}
+                      onClick={() => {
+                        setError('');
+                        setPending({ action: 'block', targetId: recentlyRemovedSeller.id, listingId: null });
+                      }}
+                    >
+                      Block seller
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-white/60 hover:text-white cursor-pointer"
+                      onClick={() => setRecentlyRemovedSeller(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  {pending?.action === 'block' && pending.targetId === recentlyRemovedSeller.id && !pending.listingId && (
+                    <div className="w-full pt-1">{renderConfirmForm()}</div>
+                  )}
+                </div>
+              )}
               {loading && <p role="status" className="text-white/60 text-xs py-2">Loading…</p>}
               {!loading && groupedListings.length === 0 && !error && (
                 <p className="text-white/60 text-xs py-2">{offset ? 'End of list.' : 'No open reports.'}</p>
@@ -434,6 +499,10 @@ export default function ModerationPanel({ userId }) {
                                   targetId: group.reports[0].report_id,
                                   listingId: group.id,
                                   slug: group.slug,
+                                  sellerId: group.seller_id,
+                                  sellerName: group.full_name,
+                                  sellerSuspended: group.is_suspended,
+                                  listingTitle: group.title,
                                 });
                               }}
                             >
@@ -507,7 +576,7 @@ export default function ModerationPanel({ userId }) {
               {!saving && (
                 <Pages
                   offset={offset}
-                  count={rows.length}
+                  hasMore={listHasMore}
                   onChange={next => { setPending(null); setExpandedListingId(null); setOffset(next); }}
                 />
               )}
@@ -552,7 +621,7 @@ export default function ModerationPanel({ userId }) {
               {!saving && (
                 <Pages
                   offset={offset}
-                  count={rows.length}
+                  hasMore={listHasMore}
                   onChange={next => { setPending(null); setOffset(next); }}
                 />
               )}

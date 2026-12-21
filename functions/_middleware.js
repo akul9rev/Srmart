@@ -240,7 +240,7 @@ async function resolveProductMeta(slug, env, context) {
 
     try {
       const cacheRes = new Response(JSON.stringify(meta), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120, s-maxage=120' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30, s-maxage=30' },
       });
       if (context && typeof context.waitUntil === 'function') {
         context.waitUntil(cache.put(cacheKey, cacheRes).catch(() => {}));
