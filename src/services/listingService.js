@@ -2368,6 +2368,10 @@ export const listingService = {
         throw new Error('A report must reference a valid listing.');
       }
       if (error.message?.includes('violates row-level security policy')) {
+        const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: null }));
+        if (sessionData?.session?.user) {
+          throw new Error('Your account is currently suspended and cannot submit reports.');
+        }
         throw new Error('Please sign in to report this listing.');
       }
       console.error('Supabase submitReport error:', error);

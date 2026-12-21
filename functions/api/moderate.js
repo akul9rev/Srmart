@@ -229,6 +229,16 @@ export async function onRequest(context) {
         (specCoverViews && typeof specCoverViews === 'object' && Object.keys(specCoverViews).length > 6)) {
       return respond({ error: 'Too many extra details or photos on this listing.' }, 422);
     }
+    const specPhotoUrls = [
+      draft.specifications.coverImage,
+      draft.specifications.cover_image,
+      ...(specCoverViews && typeof specCoverViews === 'object' ? Object.values(specCoverViews) : []),
+      ...(Array.isArray(specOrig) ? specOrig : []),
+      ...(Array.isArray(specBundle) ? specBundle.map((b) => b?.image || b?.imageUrl || b?.image_url) : []),
+    ].filter((u) => typeof u === 'string' && u.startsWith(prefix));
+    if (!specPhotoUrls.every(isOwnedListingPhoto)) {
+      return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+    }
     try {
       const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const [profRes, quotaRes] = await Promise.all([

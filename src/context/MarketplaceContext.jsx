@@ -1410,7 +1410,7 @@ export function MarketplaceProvider({ children }) {
     }
   }, [spamConvIds, currentUser?.id]);
 
-  const clearAccountScopedState = (prevUserId = null) => {
+  const clearAccountScopedState = (prevUserId = null, nextUserId = null) => {
     mutedChangeRevisionRef.current++;
     spamChangeRevisionRef.current++;
     setMutedConvIds([]);
@@ -1428,6 +1428,11 @@ export function MarketplaceProvider({ children }) {
       }
     } catch {}
     try {
+      chatService.clearUserCache?.(prevUserId || undefined);
+      savedService.clearCache?.(prevUserId || undefined);
+      notificationService.invalidateNotificationCache?.(prevUserId || undefined);
+    } catch {}
+    try {
       updateNotificationPrefs({ mutedConvIds: [], spamConvIds: [] });
     } catch {}
     try {
@@ -1440,6 +1445,19 @@ export function MarketplaceProvider({ children }) {
       localStorage.removeItem('srmart_conversations');
       if (prevUserId) {
         localStorage.removeItem(`srmart_conversations_${prevUserId}`);
+        localStorage.removeItem(`srmart_convs_synced_${prevUserId}`);
+        localStorage.removeItem(`srmart_reported_synced_${prevUserId}`);
+      }
+      if (nextUserId) {
+        localStorage.removeItem(`srmart_convs_synced_${nextUserId}`);
+      }
+    } catch {}
+    try {
+      sessionStorage.removeItem('srmart_cached_conversations');
+      sessionStorage.removeItem('srmart_active_conv_id');
+      sessionStorage.removeItem('srmart_active_chat_product');
+      if (prevUserId) {
+        sessionStorage.removeItem(`srmart_cached_conversations_${prevUserId}`);
       }
     } catch {}
   };
@@ -1501,20 +1519,20 @@ export function MarketplaceProvider({ children }) {
       throw new Error(msg);
     }
 
-    const strId = String(convId);
+    const strId = String(convId).trim().toLowerCase();
     spamChangeRevisionRef.current++;
-    const wasSpam = spamConvIds.some(id => String(id) === strId);
-    const wasPinned = pinnedConvIds.some(id => String(id) === strId);
+    const wasSpam = spamConvIds.some(id => String(id).trim().toLowerCase() === strId);
+    const wasPinned = pinnedConvIds.some(id => String(id).trim().toLowerCase() === strId);
 
-    setSpamConvIds((prev) => (prev.some((id) => String(id) === strId) ? prev : [...prev, strId]));
-    setPinnedConvIds((prev) => prev.filter((id) => String(id) !== strId));
+    setSpamConvIds((prev) => (prev.some((id) => String(id).trim().toLowerCase() === strId) ? prev : [...prev, strId]));
+    setPinnedConvIds((prev) => prev.filter((id) => String(id).trim().toLowerCase() !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
       try {
         await chatService.markConversationSpam(currentUser.id, strId);
       } catch (err) {
-        if (!wasSpam) setSpamConvIds(prev => prev.filter(id => String(id) !== strId));
-        if (wasPinned) setPinnedConvIds(prev => prev.some(id => String(id) === strId) ? prev : [...prev, strId]);
+        if (!wasSpam) setSpamConvIds(prev => prev.filter(id => String(id).trim().toLowerCase() !== strId));
+        if (wasPinned) setPinnedConvIds(prev => prev.some(id => String(id).trim().toLowerCase() === strId) ? prev : [...prev, strId]);
         const norm = normalizeError(err, 'chat');
         showToast({ type: 'error', title: norm.title, message: norm.message });
         throw new Error(norm.message);
@@ -1524,7 +1542,7 @@ export function MarketplaceProvider({ children }) {
     dismissConversationPushNotification(strId);
     setConversations((prev) =>
       prev.map((c) =>
-        String(c.id) === strId
+        String(c.id).trim().toLowerCase() === strId
           ? {
             ...c,
             unread: false,
@@ -1538,7 +1556,7 @@ export function MarketplaceProvider({ children }) {
     );
     setNotifications((prev) =>
       prev.map((n) =>
-        String(n.conversationId || n.conversation_id) === strId ? { ...n, read: true } : n
+        String(n.conversationId || n.conversation_id).trim().toLowerCase() === strId ? { ...n, read: true } : n
       )
     );
     if (isSupabaseConfigured && currentUser?.id) {
@@ -1555,16 +1573,16 @@ export function MarketplaceProvider({ children }) {
       throw new Error(msg);
     }
 
-    const strId = String(convId);
+    const strId = String(convId).trim().toLowerCase();
     spamChangeRevisionRef.current++;
-    const wasSpam = spamConvIds.some(id => String(id) === strId);
-    setSpamConvIds((prev) => prev.filter((id) => String(id) !== strId));
+    const wasSpam = spamConvIds.some(id => String(id).trim().toLowerCase() === strId);
+    setSpamConvIds((prev) => prev.filter((id) => String(id).trim().toLowerCase() !== strId));
 
     if (currentUser?.id && isSupabaseConfigured) {
       try {
         await chatService.unmarkConversationSpam(currentUser.id, strId);
       } catch (err) {
-        if (wasSpam) setSpamConvIds(prev => prev.some(id => String(id) === strId) ? prev : [...prev, strId]);
+        if (wasSpam) setSpamConvIds(prev => prev.some(id => String(id).trim().toLowerCase() === strId) ? prev : [...prev, strId]);
         const norm = normalizeError(err, 'chat');
         showToast({ type: 'error', title: norm.title, message: norm.message });
         throw new Error(norm.message);
@@ -2458,11 +2476,7 @@ export function MarketplaceProvider({ children }) {
 
     // Bystander tabs must NOT be redirected to /login or show update password!
     if (prevLoggedInUserId) {
-      setConversations([]);
-      setActiveConversationId(null);
-      setActiveChatProduct(null);
-      setSavedProductIds([]);
-      setNotifications([]);
+      clearAccountScopedState(prevLoggedInUserId);
 
       showToast({
         type: 'warning',
@@ -2522,6 +2536,7 @@ export function MarketplaceProvider({ children }) {
           localStorage.removeItem('srmart_active_recovery_token');
           localStorage.removeItem('srmart_active_recovery_session');
           setIsPasswordRecoveryMode(false);
+          clearAccountScopedState(lastSyncedUserRef.current);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
           showToast({
@@ -2669,6 +2684,7 @@ export function MarketplaceProvider({ children }) {
               } catch (e) {
                 try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
               }
+              clearAccountScopedState(lastSyncedUserRef.current);
               setCurrentUser(null);
               lastSyncedUserRef.current = null;
               localStorage.removeItem('srmart_auth_session');
@@ -2756,6 +2772,7 @@ export function MarketplaceProvider({ children }) {
           sessionStorage.removeItem('isPasswordRecovery');
           sessionStorage.removeItem('recoveryEmail');
           setIsPasswordRecoveryMode(false);
+          clearAccountScopedState(lastSyncedUserRef.current);
           setCurrentUser(null);
           lastSyncedUserRef.current = null;
         }
@@ -3152,10 +3169,13 @@ export function MarketplaceProvider({ children }) {
 
           if (!isInitialDuplicate && !isTokenRefresh) {
             if (lastSyncedUserRef.current && lastSyncedUserRef.current !== session.user.id) {
-              // Account switch detected! Clear previous user's scoped state and push subscription immediately.
+              // Account switch detected! Clear previous user's scoped state and cache immediately.
               const prevUid = lastSyncedUserRef.current;
-              unsubscribeFromPushNotifications(prevUid).catch(() => {});
-              clearAccountScopedState(prevUid);
+              clearAccountScopedState(prevUid, session.user.id);
+              // Only local unsubscribe is safe here because the session JWT already switched to User B.
+              if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
+                navigator.serviceWorker.getRegistration('/').then((reg) => reg?.pushManager?.getSubscription()).then((sub) => sub?.unsubscribe?.()).catch(() => {});
+              }
             }
             lastSyncedUserRef.current = session.user.id;
             try {
@@ -3167,9 +3187,10 @@ export function MarketplaceProvider({ children }) {
           }
         } else if (event === 'SIGNED_OUT') {
           const prevUserId = lastSyncedUserRef.current;
+          const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
           lastSyncedUserRef.current = null;
-          if (prevUserId) {
-            unsubscribeFromPushNotifications(prevUserId).catch(() => {});
+          if (!isIntentional && typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
+            navigator.serviceWorker.getRegistration('/').then((reg) => reg?.pushManager?.getSubscription()).then((sub) => sub?.unsubscribe?.()).catch(() => {});
           }
           clearAccountScopedState(prevUserId);
           setCurrentUser(null);
@@ -3179,7 +3200,6 @@ export function MarketplaceProvider({ children }) {
             localStorage.removeItem('srmart_auth_session');
           } catch (e) { }
 
-          const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
           const isPendingGoogle = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_pending_google_auth') === 'true';
           if (isIntentional || isPendingGoogle) {
             try { sessionStorage.removeItem('srmart_intentional_signout'); } catch (e) { }
@@ -3223,6 +3243,7 @@ export function MarketplaceProvider({ children }) {
               try { await supabase.auth.signOut({ scope: 'local' }); } catch (e) {
                 try { await supabase.auth.signOut({ scope: 'local' }); } catch (err) { }
               }
+              clearAccountScopedState(lastSyncedUserRef.current);
               setCurrentUser(null);
               lastSyncedUserRef.current = null;
               localStorage.removeItem('srmart_auth_session');
@@ -3629,7 +3650,7 @@ export function MarketplaceProvider({ children }) {
                       currentCover = currentImages[0] || null;
                     }
                   } else if (eventType === 'UPDATE' && newImg?.image_url) {
-                    if (newImg.is_cover) {
+                    if (newImg.sort_order === 0) {
                       currentCover = newImg.image_url;
                       currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
                     }
@@ -3669,6 +3690,11 @@ export function MarketplaceProvider({ children }) {
             const updated = payload?.new;
             if (!updated?.id) return;
             if (updated.is_suspended && updated.id === currentUserRef.current?.id) {
+              showToast({
+                type: 'error',
+                title: 'Account Blocked',
+                message: 'Your account has been suspended. Please contact support.',
+              });
               void logoutUser();
               return;
             }
@@ -4540,8 +4566,9 @@ export function MarketplaceProvider({ children }) {
                   } else {
                     // Conversation newly created on database; fetch immediately
                     if (currentUser?.id && isSupabaseConfigured && updatedConv.id) {
-                      chatService.fetchSingleConversation(updatedConv.id, currentUser.id).then((fresh) => {
-                        if (fresh) mergeConversations([fresh]);
+                      const expectedUserId = currentUser.id;
+                      chatService.fetchSingleConversation(updatedConv.id, expectedUserId).then((fresh) => {
+                        if (fresh && currentUserRef.current?.id === expectedUserId) mergeConversations([fresh]);
                       }).catch(() => { });
                     }
                   }
@@ -6927,6 +6954,7 @@ export function MarketplaceProvider({ children }) {
     // 1. Optimistically purge from local state and local storage
     listingCache.delete(targetId);
     if (targetSlug) listingCache.delete(targetSlug);
+    savedService.clearCache?.(currentUser?.id);
     if (target?.status === 'available') {
       updateTotalListingsCount((prev) => Math.max(0, prev - 1));
     }
@@ -7573,22 +7601,22 @@ export function MarketplaceProvider({ children }) {
   };
 
   const unreadNotificationCount = useMemo(() => {
-    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id).trim().toLowerCase()));
     return notifications.filter(
-      (n) => !n.read && (!n.conversationId || !spamSet.has(String(n.conversationId)))
+      (n) => !n.read && (!n.conversationId || !spamSet.has(String(n.conversationId).trim().toLowerCase()))
     ).length;
   }, [notifications, spamConvIds]);
 
   // Number of distinct unread inboxes / conversations (strictly excluding spam, unsent, and read chats)
   const unreadInboxesCount = useMemo(() => {
-    const spamSet = new Set((spamConvIds || []).map((id) => String(id)));
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id).trim().toLowerCase()));
     const unsentSet = chatService.getUnsentMessageIds();
     const myId = currentUser?.id ? String(currentUser.id) : null;
     const unreadConversationIdSet = new Set();
 
     conversations.forEach((c) => {
       if (!c) return;
-      const cid = String(c.id);
+      const cid = String(c.id).trim().toLowerCase();
 
       // 1. Exclude spam
       if (spamSet.has(cid)) return;

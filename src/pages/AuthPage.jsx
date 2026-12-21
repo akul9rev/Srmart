@@ -186,7 +186,20 @@ export default function AuthPage({ currentPath, onNavigate }) {
   const getEmailCooldown = (email, type = 'recovery') => {
     if (!email || typeof window === 'undefined') return 0;
     try {
-      const clean = email.trim().toLowerCase();
+      const cleanRaw = email.trim().toLowerCase();
+      const atIdx = cleanRaw.lastIndexOf('@');
+      let clean = cleanRaw;
+      if (atIdx > 0) {
+        let local = cleanRaw.slice(0, atIdx);
+        let domain = cleanRaw.slice(atIdx + 1);
+        const plusIdx = local.indexOf('+');
+        if (plusIdx > 0) local = local.slice(0, plusIdx);
+        if (domain === 'gmail.com' || domain === 'googlemail.com') {
+          local = local.replace(/\./g, '');
+          domain = 'gmail.com';
+        }
+        clean = `${local}@${domain}`;
+      }
       const lastReq = Number(
         localStorage.getItem(`srmart_${type}_requested_${clean}`) || 0
       );

@@ -37,6 +37,8 @@ export default function ModerationPanel({ userId }) {
   const [noticeOffset, setNoticeOffset] = useState(0);
   const [dismissedRemovalIds, setDismissedRemovalIds] = useState(() => loadDismissedRemovals(userId));
   const [showDismissWarning, setShowDismissWarning] = useState(false);
+  const [selectedRemovalReason, setSelectedRemovalReason] = useState('');
+  const [noticeError, setNoticeError] = useState('');
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get('moderation') === 'reports' ? 'reports' : '');
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState([]);
@@ -126,9 +128,13 @@ export default function ModerationPanel({ userId }) {
         setExpandedListingId(null);
       }
       setPending(null);
+      setSelectedRemovalReason('');
       setRevision(value => value + 1);
-    } catch {
-      setError('Couldn’t confirm the change. Check your remarks or refresh and try again.');
+    } catch (err) {
+      const msg = typeof err?.message === 'string' && err.message.trim()
+        ? err.message.trim()
+        : 'Couldn’t confirm the change. Check your remarks or refresh and try again.';
+      setError(msg);
     } finally {
       setSaving(false);
     }
@@ -152,7 +158,8 @@ export default function ModerationPanel({ userId }) {
               name="reason"
               aria-label="Removal reason"
               required
-              defaultValue=""
+              value={selectedRemovalReason}
+              onChange={(e) => setSelectedRemovalReason(e.target.value)}
             >
               <option disabled value="">Select a reason</option>
               {reasons.map(reason => <option key={reason}>{reason}</option>)}
@@ -161,11 +168,13 @@ export default function ModerationPanel({ userId }) {
               name="remarks"
               aria-label="Remarks for seller"
               maxLength={500}
+              required={selectedRemovalReason === 'Other'}
               placeholder="Remarks for seller (required for Other)"
               className="w-full rounded-lg bg-neutral-900 border border-white/15 p-2.5 text-sm text-white"
             />
           </>
         )}
+        {error && <p role="alert" className="text-red-300 text-xs">{error}</p>}
         <div className="flex gap-2">
           <button disabled={saving} className={`${button} bg-[#70D100] text-black border-[#70D100] hover:bg-[#82e316]`}>
             {saving ? 'Saving…' : `Confirm ${pending.action}`}
@@ -174,7 +183,7 @@ export default function ModerationPanel({ userId }) {
             type="button"
             className={button}
             disabled={saving}
-            onClick={() => { setPending(null); setError(''); }}
+            onClick={() => { setPending(null); setSelectedRemovalReason(''); setError(''); }}
           >
             Cancel
           </button>
@@ -195,20 +204,33 @@ export default function ModerationPanel({ userId }) {
     });
   }, [inbox?.notices, dismissedRemovalIds]);
 
+  useEffect(() => {
+    if (!showDismissWarning) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowDismissWarning(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDismissWarning]);
+
   const handleConfirmDismissNotices = () => {
     const newIds = (inbox?.notices || []).map(item => String(item.listing_id || `${item.title}-${item.created_at}`));
     const merged = Array.from(new Set([...dismissedRemovalIds, ...newIds])).slice(-200);
     setDismissedRemovalIds(merged);
     try {
       localStorage.setItem(getDismissedRemovalsKey(userId), JSON.stringify(merged));
-    } catch {}
+      setNoticeError('');
+    } catch {
+      setNoticeError('Could not save dismissed notice on this device (storage full or blocked).');
+    }
     setShowDismissWarning(false);
   };
 
   if (!inbox) return null;
+  const hasMoreNotices = inbox.notices.length === 20 || noticeOffset > 0;
   return (
     <>
-      {(visibleNotices.length > 0 || noticeOffset > 0) && (
+      {(visibleNotices.length > 0 || hasMoreNotices || noticeError) && (
         <section className="rounded-2xl bg-[#10120e] border border-amber-400/25 p-4 text-white text-sm space-y-3 break-words shadow-lg">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -251,6 +273,7 @@ export default function ModerationPanel({ userId }) {
             })}
           </div>
 
+          {noticeError && <p role="alert" className="text-red-300 text-xs">{noticeError}</p>}
           <Pages offset={noticeOffset} count={inbox.notices.length} onChange={setNoticeOffset} />
         </section>
       )}

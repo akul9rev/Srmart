@@ -236,9 +236,15 @@ self.addEventListener('message', (event) => {
               n.close();
             } else {
               const formatted = formatCombinedChatNotification(convCounts);
-              const nextUrl = remainingIds.length === 1
-                ? `/?openChat=${encodeURIComponent(remainingIds[0])}`
+              const singleId = remainingIds.length === 1 ? remainingIds[0] : '';
+              const nextUrl = singleId
+                ? `/?openChat=${encodeURIComponent(singleId)}`
                 : '/?openChat=inbox';
+              const preserveToken = Boolean(
+                singleId &&
+                n.data?.actionToken &&
+                String(n.data?.conversationId || '').toLowerCase() === singleId.toLowerCase()
+              );
               await self.registration.showNotification(formatted.title, {
                 body: formatted.body,
                 icon: '/favicon-192x192.png',
@@ -246,11 +252,20 @@ self.addEventListener('message', (event) => {
                 tag: COMBINED_CHAT_TAG,
                 renotify: false,
                 silent: true,
+                ...(preserveToken
+                  ? {
+                      actions: [
+                        { action: 'status_available', title: 'Available' },
+                        { action: 'status_sold', title: 'Mark Sold' },
+                      ],
+                    }
+                  : {}),
                 data: {
                   lastAudibleAt: n.data?.lastAudibleAt,
                   url: nextUrl,
-                  conversationId: remainingIds.length === 1 ? remainingIds[0] : '',
+                  conversationId: singleId,
                   convCounts,
+                  ...(preserveToken ? { actionToken: n.data.actionToken, listingId: n.data.listingId } : {}),
                 },
               });
             }
@@ -474,8 +489,15 @@ self.addEventListener('push', (event) => {
       }
 
       if (data.kind === 'report' || data.kind === 'removal') {
-        await self.registration.showNotification(data.title, {
-          body: data.body, tag: data.tag, icon: '/favicon-192x192.png', badge: '/favicon-96x96.png',
+        const modSentAt = Number(data.sentAt || 0);
+        if (Number.isFinite(modSentAt) && modSentAt > 0 && Date.now() - modSentAt > 10 * 60 * 1000) {
+          return;
+        }
+        const modTitle = String(data.title || (data.kind === 'report' ? 'New listing report' : 'Listing removed')).slice(0, 80);
+        const modBody = String(data.body || 'Open MySpace for details.').slice(0, 140);
+        const modTag = typeof data.tag === 'string' && data.tag ? data.tag : `moderation-${data.kind}`;
+        await self.registration.showNotification(modTitle, {
+          body: modBody, tag: modTag, icon: '/favicon-192x192.png', badge: '/favicon-96x96.png',
           data: { url: data.kind === 'report' ? '/myspace?moderation=reports' : '/myspace' },
         });
         return;
@@ -595,8 +617,15 @@ self.addEventListener('push', (event) => {
           // Fallback to fresh notification
         }
 
-        const previousCount = Number(convCounts[normalizedConvId]?.count) || 0;
-        const previousName = String(convCounts[normalizedConvId]?.senderName || '').trim();
+        let previousCount = 0;
+        let previousName = '';
+        for (const existingKey of Object.keys(convCounts)) {
+          if (existingKey.toLowerCase() === normalizedConvId) {
+            previousCount += Number(convCounts[existingKey]?.count) || 0;
+            if (!previousName) previousName = String(convCounts[existingKey]?.senderName || '').trim();
+            if (existingKey !== normalizedConvId) delete convCounts[existingKey];
+          }
+        }
         convCounts[normalizedConvId] = {
           count: previousCount + 1,
           senderName: senderName || previousName || 'SRMART Student',
@@ -705,7 +734,8 @@ self.addEventListener('notificationclick', (event) => {
           } else {
             await self.registration.showNotification('Quick reply could not be sent', {
               body: 'Tap to open chat and reply manually.',
-              icon: '/images/logo-icon.png',
+              icon: '/favicon-192x192.png',
+              badge: '/favicon-96x96.png',
               tag: `srmart-chat-err-${conversationId || 'reply'}`,
               data: { url: targetUrl, conversationId },
             });

@@ -468,6 +468,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }).catch(() => {});
     return () => {
       active = false;
+      activePushReqRef.current += 1;
       window.removeEventListener('focus', refreshWhenVisible);
       window.removeEventListener('pageshow', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
@@ -480,16 +481,19 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     const permission = getPushPermissionState();
     setChatPushPermission(permission);
     if (permission === 'granted' && chatPushEnabled === null) {
+      const reqId = ++activePushReqRef.current;
       setSavingChatPush(true);
       setChatPushStatus('');
       try {
         const enabled = await getDeviceChatPushEnabled(currentUser.id);
+        if (reqId !== activePushReqRef.current) return;
         setChatPushEnabled(getPushPermissionState() === 'granted' && enabled);
       } catch {
+        if (reqId !== activePushReqRef.current) return;
         setChatPushEnabled(null);
         setChatPushStatus('Couldn’t check chat alerts. Tap the switch to retry.');
       } finally {
-        setSavingChatPush(false);
+        if (reqId === activePushReqRef.current) setSavingChatPush(false);
       }
       return;
     }
@@ -497,16 +501,20 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       await enableChatPush(currentUser.id, permission);
       return;
     }
+    const reqId = ++activePushReqRef.current;
     setSavingChatPush(true);
     setChatPushStatus('');
     pendingChatPushUser.current = null;
     try {
-      if (!await disableDeviceChatPush(currentUser.id)) throw new Error('Could not disable chat alerts');
+      const disabled = await disableDeviceChatPush(currentUser.id);
+      if (reqId !== activePushReqRef.current) return;
+      if (!disabled) throw new Error('Could not disable chat alerts');
       setChatPushEnabled(false);
     } catch {
+      if (reqId !== activePushReqRef.current) return;
       setChatPushStatus('Could not save your chat notification setting. Try again.');
     } finally {
-      setSavingChatPush(false);
+      if (reqId === activePushReqRef.current) setSavingChatPush(false);
     }
   };
   const [confirmSpamConvId, setConfirmSpamConvId] = useState(null);
@@ -2871,9 +2879,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         chatPushesRef.current = 0;
         if (count > 0) {
           isNavigatingRef.current = true;
-          navigatingUntilRef.current = Date.now() + 250;
+          navigatingUntilRef.current = Date.now() + 600;
           rewindChatHistory(count);
-        } else {
+        } else if (!isNavigatingRef.current || Date.now() > navigatingUntilRef.current) {
           window.history.replaceState({}, '', window.location.pathname + window.location.search);
         }
       }
@@ -3888,8 +3896,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     const retryKey = msg.clientMsgId || msg.id;
     const storedPendingFile = pendingFilesMapRef.current.get(retryKey) || null;
     const validFile = storedPendingFile instanceof Blob ? storedPendingFile : null;
-    const hasUploadedImg = typeof msg.imageUrl === 'string' && !msg.imageUrl.startsWith('blob:') && msg.imageUrl.length > 0;
-    const isLostBlobPhoto = !validFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
+    const retryImgUrl =
+      typeof msg.uploadedRetryUrl === 'string' && msg.uploadedRetryUrl.length > 0 && !msg.uploadedRetryUrl.startsWith('blob:')
+        ? msg.uploadedRetryUrl
+        : (typeof msg.imageUrl === 'string' && !msg.imageUrl.startsWith('blob:') && msg.imageUrl.length > 0 ? msg.imageUrl : null);
+    const hasUploadedImg = Boolean(retryImgUrl);
+    const isLostBlobPhoto = !hasUploadedImg && !validFile && typeof msg.imageUrl === 'string' && msg.imageUrl.startsWith('blob:');
     if (isLostBlobPhoto && !msg.text) {
       showToast('Please re-attach the photo to resend.');
       return;
@@ -3904,8 +3916,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     sendQueueRef.current.push({
       textToSend: msg.text || '',
       fileToSend: hasUploadedImg ? null : validFile,
-      uploadedRetryUrl: hasUploadedImg ? msg.imageUrl : null,
-      localPreviewUrl: msg.imageUrl || null,
+      uploadedRetryUrl: retryImgUrl,
+      localPreviewUrl: msg.imageUrl || retryImgUrl || null,
       clientTempId: retryKey,
       targetConvId: currentConvId,
     });
@@ -4093,7 +4105,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       const count = chatPushesRef.current;
       chatPushesRef.current = 0;
       isNavigatingRef.current = true;
-      navigatingUntilRef.current = Date.now() + 250;
+      navigatingUntilRef.current = Date.now() + 600;
       rewindChatHistory(count);
     } else if (window.location.hash.includes('chat')) {
       window.history.replaceState({}, '', window.location.pathname + window.location.search);
@@ -4501,7 +4513,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               <div className="flex-1 flex flex-col min-h-0 bg-[#0f110d]">
 
                 {/* PERMANENT SPAM ALERT BANNER */}
-                {(spamConvIds || []).includes(currentConv.id) && (
+                {spamConvIds.some((id) => String(id).trim().toLowerCase() === String(currentConv.id).trim().toLowerCase()) && (
                   <div className="bg-amber-500/15 border-b border-amber-500/35 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-amber-200 font-medium flex-shrink-0 animate-fadeIn">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-base flex-shrink-0">⚠️</span>

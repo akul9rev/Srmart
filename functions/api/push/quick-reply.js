@@ -124,7 +124,9 @@ export async function onRequestPost(context) {
     });
     const outcome = applied.ok ? await applied.json().catch(() => null) : null;
     if (!outcome?.ok) return jsonResponse({ error: 'This listing changed or is no longer active.' }, 409);
-    if (outcome.replayed) return jsonResponse({ ok: true, alreadyApplied: true, status: outcome.status }, 200);
+    if (outcome.replayed) {
+      return jsonResponse({ ok: true, alreadyApplied: true, status: outcome.status, listingId: claims.lid, conversationId: claims.cid }, 200);
+    }
 
     if (currentStatus !== cfg.listingStatus && globalThis.caches?.default && context.waitUntil) {
       const origin = new URL(request.url).origin;
@@ -154,7 +156,11 @@ export async function onRequestPost(context) {
           payloadObj: {
             title: `${cfg.pushTitle} · ${String(listing.title || 'Campus Item').slice(0, 50)}`,
             body: cfg.replyText,
+            senderName: 'Seller',
+            itemTitle: String(listing.title || 'Campus Item').slice(0, 50),
             conversationId: claims.cid,
+            listingId: claims.lid,
+            sentAt: Date.now(),
             url: `/?openChat=${encodeURIComponent(claims.cid)}`,
             tag: `srmart-chat-${claims.cid}`,
           },

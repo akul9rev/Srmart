@@ -210,6 +210,8 @@ async function resolveProductMeta(slug, env, context) {
         item.photos_purged === 'true');
     if (!item || (item.status !== 'available' && item.status !== 'sold') || isSoldExpired) {
       meta = {
+        title: 'Listing Unavailable | SRMART',
+        description: 'This listing is no longer available on SRMART campus marketplace.',
         robots: 'noindex, nofollow',
         canonical: `${BASE_URL}/product/${cleanSlug}`,
       };

@@ -193,7 +193,9 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
       if (!enableChat && oldEndpoint) enableChat = await getSavedChatPushPreference(userId, oldEndpoint).catch(() => false);
       await sub.unsubscribe();
       if (isSupabaseConfigured && oldEndpoint) {
-        await supabase.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', oldEndpoint).catch(() => {});
+        try {
+          await supabase.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', oldEndpoint);
+        } catch {}
       }
       sub = null;
     }

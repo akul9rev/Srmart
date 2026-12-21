@@ -2682,7 +2682,7 @@ export const chatService = {
       if (cursor) query = query.gt('conversation_id', cursor);
       const { data, error } = await query;
       if (error) throw error;
-      ids.push(...(data || []).map(row => String(row.conversation_id)));
+      ids.push(...(data || []).map(row => String(row.conversation_id).trim().toLowerCase()));
       if (!data || data.length < 200) return ids;
       cursor = data.at(-1).conversation_id;
     }

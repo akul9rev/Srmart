@@ -1740,8 +1740,19 @@ export async function recordServerRateLimit(email, type = 'recovery') {
     };
   }
 
-  // 2. Record on server
+  // 2. Record on server (recovery is already recorded server-side by /api/auth/recovery).
   let result = null;
+  if (type === 'recovery') {
+    const local = getRecoveryRateLimitStatus(cleanEmail);
+    return {
+      allowed: !local.isLimited,
+      isLimited: local.isLimited,
+      count: local.count,
+      max: local.max || 3,
+      remainingAttempts: local.remainingAttempts,
+      minutesLeft: local.minutesLeft,
+    };
+  }
   try {
     const { data, error } = await supabase.rpc('record_email_rate_limit', {
       p_email: cleanEmail,

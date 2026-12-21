@@ -181,8 +181,9 @@ export async function onRequestPost(context) {
       const mRows = meetupRes?.ok ? await meetupRes.json().catch(() => []) : [];
       const mRow = Array.isArray(mRows) ? mRows[0] : null;
       const ageMs = mRow?.updated_at ? Date.now() - new Date(mRow.updated_at).getTime() : Infinity;
-      const isActor = mRow?.status === 'pending' ? mRow.proposed_by === authUser.id
-        : mRow?.status === 'confirmed' && Boolean(mRow.proposed_by) && mRow.proposed_by !== authUser.id;
+      const proposedBy = String(mRow?.proposed_by || '').toLowerCase();
+      const isActor = mRow?.status === 'pending' ? proposedBy === callerId
+        : mRow?.status === 'confirmed' && Boolean(proposedBy) && proposedBy !== callerId;
       if (!isActor || !Number.isFinite(ageMs) || ageMs > 120 * 1000) {
         return jsonResponse({ error: 'No recent meetup update found' }, 400);
       }
@@ -201,10 +202,11 @@ export async function onRequestPost(context) {
     const listingObj = Array.isArray(conv.listing) ? conv.listing[0] : conv.listing;
     const itemTitle = String(listingObj?.title || 'Campus Item').trim().slice(0, 60);
 
-    // Attach lock-screen quick reply actions ("Available", "Sold") when buyer messages seller on an active/sold listing
+    // Attach lock-screen quick reply actions ("Available", "Sold") when buyer messages seller (not on meetup updates)
     let actionToken = null;
     const listingStatus = String(listingObj?.status || 'available').toLowerCase();
     const showQuickReplyActions = Boolean(
+      !isMeetupEvent &&
       isBuyer &&
       conv.listing_id &&
       UUID_REGEX.test(String(conv.listing_id)) &&
