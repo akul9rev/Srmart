@@ -66,6 +66,7 @@ DECLARE
   item record;
   rows_out jsonb;
   has_more boolean := false;
+  v_updated integer := 0;
 BEGIN
   IF actor IS NULL OR NOT public.is_caller_not_suspended() THEN RAISE EXCEPTION 'Access denied'; END IF;
   IF p_action = 'inbox' THEN
@@ -126,8 +127,9 @@ BEGIN
       is_suspended = (p_action = 'block'),
       suspended_at = CASE WHEN p_action = 'block' THEN now() END
     WHERE id = p_target AND is_suspended = (p_action = 'unblock');
+    GET DIAGNOSTICS v_updated = ROW_COUNT;
     PERFORM set_config('srmart.allow_moderation_suspend', 'false', true);
-    IF NOT FOUND THEN RAISE EXCEPTION 'Account changed. Refresh and try again.'; END IF;
+    IF v_updated = 0 THEN RAISE EXCEPTION 'Account changed. Refresh and try again.'; END IF;
     IF p_action = 'block' THEN
       DELETE FROM public.push_subscriptions WHERE user_id = p_target;
     END IF;

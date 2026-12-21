@@ -244,7 +244,7 @@ export default function BoostListingModal({
     } catch (err) {
       if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
       clearTimer();
-      if (err?.paymentRefunded) setPendingVerification(null);
+      if (err?.paymentRefunded || ['partial_refund', 'failed'].includes(err?.refundState)) setPendingVerification(null);
       if (err?.pendingVerification) {
         setPendingVerification(err.pendingVerification);
       }
@@ -317,7 +317,7 @@ export default function BoostListingModal({
           submittingRef.current = false;
           setPhase('idle');
           setCanForceCancel(false);
-          if (err?.paymentRefunded) setPendingVerification(null);
+          if (err?.paymentRefunded || ['partial_refund', 'failed'].includes(err?.refundState)) setPendingVerification(null);
           if (err?.pendingVerification) {
             setPendingVerification(err.pendingVerification);
           }
