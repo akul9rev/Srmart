@@ -469,6 +469,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     return () => {
       active = false;
       activePushReqRef.current += 1;
+      setSavingChatPush(false);
       window.removeEventListener('focus', refreshWhenVisible);
       window.removeEventListener('pageshow', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
