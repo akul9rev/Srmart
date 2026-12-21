@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { notifyModeration } from '../services/moderationAlert';
 
@@ -18,9 +18,25 @@ function Pages({ offset, count, onChange }) {
   );
 }
 
+function getDismissedRemovalsKey(userId) {
+  return `srmart_dismissed_removals_${userId || 'anon'}`;
+}
+
+function loadDismissedRemovals(userId) {
+  try {
+    const raw = localStorage.getItem(getDismissedRemovalsKey(userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function ModerationPanel({ userId }) {
   const [inbox, setInbox] = useState(null);
   const [noticeOffset, setNoticeOffset] = useState(0);
+  const [dismissedRemovalIds, setDismissedRemovalIds] = useState(() => loadDismissedRemovals(userId));
+  const [showDismissWarning, setShowDismissWarning] = useState(false);
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get('moderation') === 'reports' ? 'reports' : '');
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState([]);
@@ -167,21 +183,119 @@ export default function ModerationPanel({ userId }) {
     );
   }
 
+  useEffect(() => {
+    setDismissedRemovalIds(loadDismissedRemovals(userId));
+  }, [userId]);
+
+  const visibleNotices = useMemo(() => {
+    const dismissedSet = new Set(dismissedRemovalIds);
+    return (inbox?.notices || []).filter(item => {
+      const id = String(item.listing_id || `${item.title}-${item.created_at}`);
+      return !dismissedSet.has(id);
+    });
+  }, [inbox?.notices, dismissedRemovalIds]);
+
+  const handleConfirmDismissNotices = () => {
+    const newIds = (inbox?.notices || []).map(item => String(item.listing_id || `${item.title}-${item.created_at}`));
+    const merged = Array.from(new Set([...dismissedRemovalIds, ...newIds])).slice(-200);
+    setDismissedRemovalIds(merged);
+    try {
+      localStorage.setItem(getDismissedRemovalsKey(userId), JSON.stringify(merged));
+    } catch {}
+    setShowDismissWarning(false);
+  };
+
   if (!inbox) return null;
   return (
     <>
-      {(inbox.notices.length > 0 || noticeOffset > 0) && (
-        <section className={card}>
-          <h2 className="font-bold text-base">Removed listings</h2>
-          {inbox.notices.map(item => (
-            <div key={item.listing_id || item.created_at} className="border-t border-white/10 pt-2.5 space-y-0.5">
-              <p className="font-semibold text-white">{item.title} <span className="text-xs font-normal text-white/55">· {date(item.created_at)}</span></p>
-              <p className="text-amber-300 text-xs">{item.reason}</p>
-              {item.remarks && <p className="text-white/75 text-xs whitespace-pre-wrap">{item.remarks}</p>}
+      {(visibleNotices.length > 0 || noticeOffset > 0) && (
+        <section className="rounded-2xl bg-[#10120e] border border-amber-400/25 p-4 text-white text-sm space-y-3 break-words shadow-lg">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="size-8 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
+                <AlertTriangle size={15} aria-hidden="true" />
+              </div>
+              <h2 className="font-bold text-base text-white truncate">Removed listings</h2>
             </div>
-          ))}
+            <button
+              type="button"
+              aria-label="Close removed listings notice"
+              title="Close notice"
+              onClick={() => setShowDismissWarning(true)}
+              className="size-8 rounded-full bg-white/5 hover:bg-white/15 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {visibleNotices.map(item => {
+              const noticeKey = String(item.listing_id || `${item.title}-${item.created_at}`);
+              return (
+                <div
+                  key={noticeKey}
+                  className="rounded-xl bg-black/40 border border-white/10 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-semibold text-white truncate">{item.title}</p>
+                    <p className="text-[11px] text-white/50">{date(item.created_at)}</p>
+                    {item.remarks && (
+                      <p className="text-xs text-white/75 whitespace-pre-wrap pt-1">{item.remarks}</p>
+                    )}
+                  </div>
+                  <span className="inline-flex self-start sm:self-center items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30 shrink-0 sm:max-w-[55%] sm:text-right">
+                    {item.reason}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
           <Pages offset={noticeOffset} count={inbox.notices.length} onChange={setNoticeOffset} />
         </section>
+      )}
+
+      {showDismissWarning && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-5"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="removal-warning-title"
+          onClick={() => setShowDismissWarning(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#171914] border border-white/15 p-5 shadow-2xl space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="size-11 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-400 flex items-center justify-center mx-auto">
+              <AlertTriangle size={20} aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 id="removal-warning-title" className="text-sm sm:text-base font-bold text-white">
+                Before you close this notice
+              </h3>
+              <p className="text-xs sm:text-sm text-white/70 leading-relaxed">
+                Please do not post listings that violate SRMART guidelines. Posting similar listings again could result in your account being blocked.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDismissWarning(false)}
+                className="flex-1 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDismissNotices}
+                className="flex-1 py-2.5 rounded-full bg-[#70D100] hover:bg-[#82e316] text-black text-xs font-bold transition-colors cursor-pointer"
+              >
+                I Understand
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {inbox.admin && (
