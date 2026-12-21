@@ -210,12 +210,6 @@ export default function MySpacePage({ onNavigate, currentPath }) {
   // Automatically clean unused storage files and refresh user data when visiting My Space
   useEffect(() => {
     if (currentUser?.id) {
-      if (typeof fetchMyListings === 'function') {
-        setMyItemsSyncError('');
-        fetchMyListings(currentUser.id).catch((err) => {
-          setMyItemsSyncError(normalizeError(err, 'listing').message);
-        });
-      }
       const sessionKey = `srmart_myspace_cleaned_${currentUser.id}`;
       const alreadyCleaned = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey);
       if (!alreadyCleaned) {
@@ -225,7 +219,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         refreshUserData?.(true);
       }
     }
-  }, [currentUser?.id, fetchMyListings]);
+  }, [currentUser?.id]);
 
   const [isSyncingSaved, setIsSyncingSaved] = useState(false);
   const [savedSyncError, setSavedSyncError] = useState('');
@@ -321,10 +315,10 @@ export default function MySpacePage({ onNavigate, currentPath }) {
 
   useEffect(() => {
     if (currentUser?.id) {
-      syncSavedItems(true, true);
+      syncSavedItems(false, false);
       if (typeof fetchMyListings === 'function') {
         setMyItemsSyncError('');
-        fetchMyListings(currentUser.id, true).catch((err) => {
+        fetchMyListings(currentUser.id, false).catch((err) => {
           setMyItemsSyncError(normalizeError(err, 'listing').message);
         });
       }

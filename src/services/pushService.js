@@ -189,8 +189,12 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
     }
     if (sub && (!subscriptionUsesCurrentKey(sub, vapidKey) || isExpiredSubscription(sub))) {
       stage = 'renew';
-      if (!enableChat && sub.endpoint) enableChat = await getSavedChatPushPreference(userId, sub.endpoint);
+      const oldEndpoint = sub.endpoint;
+      if (!enableChat && oldEndpoint) enableChat = await getSavedChatPushPreference(userId, oldEndpoint).catch(() => false);
       await sub.unsubscribe();
+      if (isSupabaseConfigured && oldEndpoint) {
+        await supabase.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', oldEndpoint).catch(() => {});
+      }
       sub = null;
     }
     if (!sub) {
@@ -298,7 +302,9 @@ async function getSavedChatPushPreference(userId, endpoint) {
 export async function disableDeviceChatPush(userId) {
   if (!isSupabaseConfigured || !isUUID(String(userId))) return false;
   const endpoint = await getDevicePushEndpoint({ requireGranted: false });
-  if (!endpoint) return true;
+  if (!endpoint) {
+    return getPushPermissionState() !== 'granted';
+  }
   const { error } = await supabase.from('push_subscriptions')
     .update({ chat_enabled: false }).eq('user_id', userId).eq('endpoint', endpoint);
   return !error;
@@ -321,7 +327,10 @@ export function getPushSetupMessage(reason, detail) {
 export async function unsubscribeFromPushNotifications(userId) {
   if (!isPushSupported()) return false;
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/');
+    let reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg) {
+      reg = await navigator.serviceWorker.getRegistration?.().catch(() => null);
+    }
     const sub = await reg?.pushManager?.getSubscription();
     const endpoint = sub?.endpoint || '';
     const notifications = await reg?.getNotifications().catch(() => []);
@@ -330,11 +339,12 @@ export async function unsubscribeFromPushNotifications(userId) {
       await sub.unsubscribe().catch(() => {});
     }
     if (isSupabaseConfigured && userId && isUUID(String(userId)) && endpoint) {
-      await supabase
+      const { error } = await supabase
         .from('push_subscriptions')
         .delete()
         .eq('user_id', userId)
         .eq('endpoint', endpoint);
+      if (error) return false;
     }
     return true;
   } catch {

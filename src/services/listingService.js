@@ -1709,10 +1709,11 @@ export const listingService = {
       dbPayload.specifications = this.sanitizeSpecifications(finalSpecifications);
     }
     const specs = dbPayload.specifications;
-    const coverUrl = [
-      specs?.coverViewImages?.[0], updatedFields.cover_image_url, finalUrls[0],
-      specs?.coverImage, specs?.cover_image,
-    ].find(url => typeof url === 'string' && !/^(data:|blob:)/i.test(url.trim()) && this.isTrustedImageUrl(url));
+    const hasExplicitCoverView = Boolean(updatedFields.specifications?.coverViewImages?.[0]);
+    const coverCandidates = hasExplicitCoverView
+      ? [specs?.coverViewImages?.[0], updatedFields.cover_image_url, finalUrls[0], specs?.coverImage, specs?.cover_image]
+      : [updatedFields.cover_image_url, finalUrls[0], specs?.coverViewImages?.[0], specs?.coverImage, specs?.cover_image];
+    const coverUrl = coverCandidates.find(url => typeof url === 'string' && !/^(data:|blob:)/i.test(url.trim()) && this.isTrustedImageUrl(url));
     if (coverUrl) {
       dbPayload.cover_image_url = coverUrl;
       if (specs) specs.coverImage = coverUrl;

@@ -62,9 +62,10 @@ export async function onRequestGet(context) {
 
     let listingStatus = 'available';
     let isPublicOrSold = true;
+    let activeBoostTier = null;
     if (listingId) {
       const lRes = await fetchWithTimeout(
-        `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&select=id,category,status&limit=1`,
+        `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&select=id,category,status,boost_tier,boosted_until&limit=1`,
         {
           method: 'GET',
           headers: {
@@ -82,6 +83,10 @@ export async function onRequestGet(context) {
         if (isPublicOrSold) {
           if (lRow.category) category = String(lRow.category).trim();
           listingStatus = st;
+          const boostedUntilMs = lRow.boosted_until ? new Date(lRow.boosted_until).getTime() : 0;
+          if (Number.isFinite(boostedUntilMs) && boostedUntilMs > Date.now() && lRow.boost_tier) {
+            activeBoostTier = String(lRow.boost_tier).toLowerCase().trim();
+          }
         } else {
           // Do not leak hidden/deleted/archived metadata on unauthenticated availability checks
           category = '';
@@ -109,12 +114,25 @@ export async function onRequestGet(context) {
       });
     }
 
+    const plans = { ...defaultPlans };
+    if (activeBoostTier) {
+      const spotlightPlans = ['spotlight', 'spotlight_ext'];
+      const conflictMsg = 'Wait for the current boost to end before selecting a different boost.';
+      for (const planId of Object.keys(plans)) {
+        const sameFamily = activeBoostTier === planId || (spotlightPlans.includes(activeBoostTier) && spotlightPlans.includes(planId));
+        if (!sameFamily) {
+          plans[planId] = { ...plans[planId], available: false, reason: conflictMsg };
+        }
+      }
+    }
+
     return jsonResponse({
       ok: true,
       measured: true,
       category: category || null,
       listingStatus,
-      plans: defaultPlans,
+      activeBoostTier,
+      plans,
     });
   } catch (err) {
     return jsonResponse({ ok: false, error: 'Unable to check boost availability right now.' }, 503);

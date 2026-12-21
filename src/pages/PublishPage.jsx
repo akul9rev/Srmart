@@ -826,7 +826,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
       const eId = editId || 'new';
       sessionStorage.removeItem(`srmart_publish_preview_${eId}`);
       sessionStorage.removeItem('srmart_publish_preview_new');
-      if (updateLocation) {
+      {
         const currentUrl = new URL(window.location.href);
         currentUrl.searchParams.delete('preview');
         window.history.replaceState({}, '', currentUrl.toString());

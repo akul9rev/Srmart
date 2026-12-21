@@ -160,10 +160,11 @@ export async function onRequest(context) {
     const scrubSpecs = (node) => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
-        for (let i = node.length - 1; i >= 0; i--) {
+        for (let i = 0; i < node.length; i++) {
           const val = node[i];
           if (typeof val === 'string' && (/^(data:image\/|blob:)/i.test(val) || (val.length > 2048 && val.includes('base64,')))) {
-            node.splice(i, 1);
+            // Preserve array indices so originalImages[i] stays aligned with images[i].
+            node[i] = null;
           } else if (val && typeof val === 'object') {
             scrubSpecs(val);
           }
@@ -186,10 +187,10 @@ export async function onRequest(context) {
     };
     if (item.specifications && typeof item.specifications === 'object') {
       if (Array.isArray(item.specifications.originalImages)) {
-        item.specifications.originalImages = item.specifications.originalImages.filter(
-          (img) => typeof img === 'string' && !/^(data:|blob:)/i.test(img) && img.length <= 2048
+        item.specifications.originalImages = item.specifications.originalImages.map((img) =>
+          typeof img === 'string' && !/^(data:|blob:)/i.test(img) && img.length <= 2048 ? img : null
         );
-        if (item.specifications.originalImages.length === 0) {
+        if (item.specifications.originalImages.every((img) => img === null)) {
           delete item.specifications.originalImages;
         }
       }

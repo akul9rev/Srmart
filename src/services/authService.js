@@ -1033,13 +1033,6 @@ export const authService = {
       throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
     }
 
-    if (userEmail) {
-      const reqTime = safeStorageGet(typeof localStorage !== 'undefined' ? localStorage : null, `srmart_recovery_requested_${userEmail}`);
-      if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
-        throw new Error('Your password reset link has expired (valid for 1 hour only). Please request a new one.');
-      }
-    }
-
     // 3. Single-use enforcement: check if this recovery token was already consumed
     const tokenSig = getTokenSignature(session.access_token);
     const tokenIdentifier = tokenSig || session.expires_at || session.access_token?.slice(-16) || 'active';
@@ -1269,13 +1262,14 @@ function normalizeRateLimitEmailKey(email) {
   const atIdx = raw.lastIndexOf('@');
   if (atIdx <= 0) return raw;
   let local = raw.slice(0, atIdx);
-  const domain = raw.slice(atIdx + 1);
+  let domain = raw.slice(atIdx + 1);
   const plusIdx = local.indexOf('+');
   if (plusIdx > 0) {
     local = local.slice(0, plusIdx);
   }
   if (domain === 'gmail.com' || domain === 'googlemail.com') {
     local = local.replace(/\./g, '');
+    domain = 'gmail.com';
   }
   return `${local}@${domain}`;
 }

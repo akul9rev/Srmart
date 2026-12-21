@@ -201,13 +201,57 @@ export async function onRequest(context) {
   if (draft) {
     const urls = body.images;
     const prefix = supabaseHost + '/storage/v1/object/public/listing-images/';
+    const ownerPrefix = `${prefix}${user.id}/`;
+    const isOwnedListingPhoto = (url) =>
+      typeof url === 'string' &&
+      url.startsWith(ownerPrefix) &&
+      !url.includes('..') &&
+      !url.includes('?') &&
+      !url.includes('#');
+    const coverOk =
+      draft.cover_image_url == null ||
+      draft.cover_image_url === '' ||
+      isOwnedListingPhoto(draft.cover_image_url);
     if (!Array.isArray(urls) || urls.length < 1 || urls.length > 5 ||
-        !urls.every(url => typeof url === 'string' && url.startsWith(prefix)) ||
+        !urls.every(isOwnedListingPhoto) ||
+        !coverOk ||
         !['slug','title','category','description','condition','pickup_location'].every(k => typeof draft[k] === 'string') ||
-        !Number.isFinite(draft.price) || typeof draft.negotiable !== 'boolean' ||
-        !draft.specifications || typeof draft.specifications !== 'object' ||
+        !Number.isFinite(draft.price) || draft.price < 0 || typeof draft.negotiable !== 'boolean' ||
+        !draft.specifications || typeof draft.specifications !== 'object' || Array.isArray(draft.specifications) ||
         /data:|;base64,/i.test(JSON.stringify(draft.specifications))) {
       return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+    }
+    const specBundle = draft.specifications.bundleItems;
+    const specOrig = draft.specifications.originalImages;
+    const specCoverViews = draft.specifications.coverViewImages;
+    if ((Array.isArray(specBundle) && specBundle.length > 20) ||
+        (Array.isArray(specOrig) && specOrig.length > 5) ||
+        (specCoverViews && typeof specCoverViews === 'object' && Object.keys(specCoverViews).length > 6)) {
+      return respond({ error: 'Too many extra details or photos on this listing.' }, 422);
+    }
+    try {
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [profRes, quotaRes] = await Promise.all([
+        fetchDirect(`${supabaseHost}/rest/v1/profiles?id=eq.${user.id}&select=is_suspended&limit=1`, {
+          headers: dbHeaders, signal: databaseSignal(),
+        }),
+        fetchDirect(`${supabaseHost}/rest/v1/listings?seller_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since24h)}&select=id&limit=3`, {
+          headers: dbHeaders, signal: databaseSignal(),
+        }),
+      ]);
+      if (!profRes.ok) return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
+      const profRows = await profRes.json().catch(() => []);
+      if (Array.isArray(profRows) && profRows[0]?.is_suspended) {
+        return respond({ error: 'Listing review is unavailable.' }, 403);
+      }
+      if (quotaRes.ok) {
+        const recent = await quotaRes.json().catch(() => []);
+        if (Array.isArray(recent) && recent.length >= 3) {
+          return respond({ error: 'Daily listing limit reached (3 listings per 24 hours).' }, 429);
+        }
+      }
+    } catch {
+      return respond({ error: 'Listing review is temporarily unavailable.' }, 503);
     }
     listing = { ...draft, status: 'pending_review', seller: null,
       listing_images: urls.map(image_url => ({ image_url })) };

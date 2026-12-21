@@ -111,6 +111,10 @@ export function ChatMeetupBubble({
       if (res.success) {
         onMeetupUpdated?.(res.data);
         showToast?.('Meetup confirmed.');
+        sendChatPushAlert({
+          conversationId: meetup.conversation_id,
+          fallbackSnippet: 'Meetup confirmed',
+        }).catch(() => {});
       } else {
         showToast?.(res.error || 'Could not accept meetup.');
       }

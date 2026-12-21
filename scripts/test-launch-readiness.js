@@ -11,7 +11,7 @@ const host = 'https://listing.test';
 const listingId = '24420443-1f9a-45e8-9329-8637458f7770';
 const ownerId = 'ef121a82-6f59-4ffd-a865-4b831cfd7cb2';
 const photos = Array.from({ length: 5 }, (_, i) => ({
-  image_url: `${host}/storage/v1/object/public/listing-images/test/image-${i}.webp`,
+  image_url: `${host}/storage/v1/object/public/listing-images/${ownerId}/image-${i}.webp`,
 }));
 const version = '2026-12-16T12:00:00.001Z';
 const env = {
@@ -332,6 +332,8 @@ for (const [name, verdict, status] of [
         return Response.redirect('https://other.test/', 302);
       }
       if (url.pathname === '/auth/v1/user') return Response.json({ id: ownerId });
+      if (url.pathname === '/rest/v1/profiles') return Response.json([{ is_suspended: false }]);
+      if (url.pathname === '/rest/v1/listings') return Response.json([]);
       if (url.pathname.endsWith('/reserve_listing_review')) return name === 'limit unavailable' ? new Response(null, { status: 503 }) : Response.json(true);
       if (images.includes(String(input))) return new Response(Uint8Array.of(1), { headers: { 'Content-Type': 'image/webp' } });
       if (url.hostname === 'generativelanguage.googleapis.com') {

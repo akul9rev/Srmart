@@ -1381,7 +1381,11 @@ export function MarketplaceProvider({ children }) {
   const [mutedConvIds, setMutedConvIds] = useState(() => getNotificationPrefs().mutedConvIds || []);
   useEffect(() => {
     try {
-      updateNotificationPrefs({ mutedConvIds: currentUser?.id ? mutedConvIds : [] });
+      if (currentUser?.id) {
+        updateNotificationPrefs({ mutedConvIds });
+      } else {
+        updateNotificationPrefs({ mutedConvIds: [] });
+      }
     } catch (err) {
       console.warn('Error persisting muted conversations:', err);
     }
@@ -1389,7 +1393,8 @@ export function MarketplaceProvider({ children }) {
   const [spamConvIds, setSpamConvIds] = useState(() => {
     try {
       const saved = localStorage.getItem('srmart_spam_conv_ids');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.map((id) => String(id).trim().toLowerCase()).filter(Boolean) : [];
     } catch {
       return [];
     }
@@ -1397,12 +1402,46 @@ export function MarketplaceProvider({ children }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(spamConvIds));
+      localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(currentUser?.id ? spamConvIds : []));
       updateNotificationPrefs({ spamConvIds: currentUser?.id ? spamConvIds : [] });
     } catch (err) {
       console.warn('Error persisting spam conversations:', err);
     }
   }, [spamConvIds, currentUser?.id]);
+
+  const clearAccountScopedState = (prevUserId = null) => {
+    mutedChangeRevisionRef.current++;
+    spamChangeRevisionRef.current++;
+    setMutedConvIds([]);
+    setSpamConvIds([]);
+    setPinnedConvIds([]);
+    setReportedListingIds([]);
+    setSavedProductIds([]);
+    setConversations([]);
+    setNotifications([]);
+    setActiveConversationId(null);
+    setActiveChatProduct(null);
+    try {
+      if (olderInboxIds?.current) {
+        olderInboxIds.current = { userId: null, ids: new Set() };
+      }
+    } catch {}
+    try {
+      updateNotificationPrefs({ mutedConvIds: [], spamConvIds: [] });
+    } catch {}
+    try {
+      localStorage.removeItem('srmart_notif_prefs_v1');
+      localStorage.removeItem('srmart_spam_conv_ids');
+      localStorage.removeItem('srmart_pinned_conv_ids');
+      localStorage.removeItem('srmart_reported_listing_ids');
+      localStorage.removeItem('srmart_saved_product_ids');
+      localStorage.removeItem('srmart_notifications');
+      localStorage.removeItem('srmart_conversations');
+      if (prevUserId) {
+        localStorage.removeItem(`srmart_conversations_${prevUserId}`);
+      }
+    } catch {}
+  };
 
   // Permanent cross-device tracking of reports submitted by the active student
   const [reportedListingIds, setReportedListingIds] = useState(() => {
@@ -3112,10 +3151,10 @@ export function MarketplaceProvider({ children }) {
 
           if (!isInitialDuplicate && !isTokenRefresh) {
             if (lastSyncedUserRef.current && lastSyncedUserRef.current !== session.user.id) {
-              // Account switch detected! Reset conversation and active chat state immediately
-              setConversations([]);
-              setActiveConversationId(null);
-              setActiveChatProduct(null);
+              // Account switch detected! Clear previous user's scoped state and push subscription immediately.
+              const prevUid = lastSyncedUserRef.current;
+              unsubscribeFromPushNotifications(prevUid).catch(() => {});
+              clearAccountScopedState(prevUid);
             }
             lastSyncedUserRef.current = session.user.id;
             try {
@@ -3128,20 +3167,15 @@ export function MarketplaceProvider({ children }) {
         } else if (event === 'SIGNED_OUT') {
           const prevUserId = lastSyncedUserRef.current;
           lastSyncedUserRef.current = null;
+          if (prevUserId) {
+            unsubscribeFromPushNotifications(prevUserId).catch(() => {});
+          }
+          clearAccountScopedState(prevUserId);
           setCurrentUser(null);
-          setSavedProductIds([]);
-          setConversations([]);
-          setActiveConversationId(null);
-          setActiveChatProduct(null);
-          setNotifications([]);
           setSelectedCategory('All');
           setSearchQuery('');
           try {
             localStorage.removeItem('srmart_auth_session');
-            localStorage.removeItem('srmart_conversations');
-            if (prevUserId) {
-              localStorage.removeItem(`srmart_conversations_${prevUserId}`);
-            }
           } catch (e) { }
 
           const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
@@ -3581,7 +3615,7 @@ export function MarketplaceProvider({ children }) {
                   let currentCover = p.coverImage || p.cover_image_url || null;
 
                   if (eventType === 'INSERT' && newImg?.image_url) {
-                    const isCover = newImg.is_cover || newImg.sort_order === 0;
+                    const isCover = newImg.sort_order === 0;
                     if (isCover) {
                       currentCover = newImg.image_url;
                       currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
@@ -4897,22 +4931,38 @@ export function MarketplaceProvider({ children }) {
             { event: 'spam_updated' },
             (payload) => {
               const p = payload?.payload || payload;
-              const targetConvId = p?.conversationId ? String(p.conversationId) : null;
+              const targetConvId = p?.conversationId ? String(p.conversationId).trim().toLowerCase() : null;
               if (targetConvId) {
+                spamChangeRevisionRef.current++;
                 if (p.action === 'mark') {
                   setSpamConvIds((prev) => {
-                    if (prev.some((id) => String(id) === targetConvId)) return prev;
+                    if (prev.some((id) => String(id).trim().toLowerCase() === targetConvId)) return prev;
                     const next = [...prev, targetConvId];
                     try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
                     return next;
                   });
                 } else if (p.action === 'unmark') {
                   setSpamConvIds((prev) => {
-                    const next = prev.filter((id) => String(id) !== targetConvId);
+                    const next = prev.filter((id) => String(id).trim().toLowerCase() !== targetConvId);
                     try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
                     return next;
                   });
                 }
+              }
+            }
+          )
+          .on(
+            'broadcast',
+            { event: 'mute_updated' },
+            (payload) => {
+              const p = payload?.payload || payload;
+              const targetConvId = p?.conversationId ? String(p.conversationId).trim().toLowerCase() : null;
+              if (!targetConvId) return;
+              mutedChangeRevisionRef.current++;
+              if (p.action === 'mute') {
+                setMutedConvIds((prev) => (prev.some((id) => String(id).trim().toLowerCase() === targetConvId) ? prev : [...prev, targetConvId]));
+              } else if (p.action === 'unmute') {
+                setMutedConvIds((prev) => prev.filter((id) => String(id).trim().toLowerCase() !== targetConvId));
               }
             }
           )
@@ -5028,20 +5078,22 @@ export function MarketplaceProvider({ children }) {
             },
             (payload) => {
               if (payload.eventType === 'INSERT') {
-                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id) : null;
+                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id).trim().toLowerCase() : null;
                 if (cid) {
+                  spamChangeRevisionRef.current++;
                   setSpamConvIds((prev) => {
-                    if (prev.some((id) => String(id) === cid)) return prev;
+                    if (prev.some((id) => String(id).trim().toLowerCase() === cid)) return prev;
                     const next = [...prev, cid];
                     try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
                     return next;
                   });
                 }
               } else if (payload.eventType === 'DELETE') {
-                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id) : null;
+                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id).trim().toLowerCase() : null;
                 if (cid) {
+                  spamChangeRevisionRef.current++;
                   setSpamConvIds((prev) => {
-                    const next = prev.filter((id) => String(id) !== cid);
+                    const next = prev.filter((id) => String(id).trim().toLowerCase() !== cid);
                     try { localStorage.setItem('srmart_spam_conv_ids', JSON.stringify(next)); } catch (e) { }
                     return next;
                   });
@@ -5059,14 +5111,16 @@ export function MarketplaceProvider({ children }) {
             },
             (payload) => {
               if (payload.eventType === 'INSERT') {
-                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id).toLowerCase() : null;
+                const cid = payload.new?.conversation_id ? String(payload.new.conversation_id).trim().toLowerCase() : null;
                 if (cid) {
-                  setMutedConvIds((prev) => (prev.some((id) => String(id).toLowerCase() === cid) ? prev : [...prev, cid]));
+                  mutedChangeRevisionRef.current++;
+                  setMutedConvIds((prev) => (prev.some((id) => String(id).trim().toLowerCase() === cid) ? prev : [...prev, cid]));
                 }
               } else if (payload.eventType === 'DELETE') {
-                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id).toLowerCase() : null;
+                const cid = payload.old?.conversation_id ? String(payload.old.conversation_id).trim().toLowerCase() : null;
                 if (cid) {
-                  setMutedConvIds((prev) => prev.filter((id) => String(id).toLowerCase() !== cid));
+                  mutedChangeRevisionRef.current++;
+                  setMutedConvIds((prev) => prev.filter((id) => String(id).trim().toLowerCase() !== cid));
                 }
               }
             }
@@ -7319,15 +7373,8 @@ export function MarketplaceProvider({ children }) {
     safeStorageRemove(sess, 'srmart_active_conv_id');
     safeStorageRemove(sess, 'srmart_active_chat_product');
 
+    clearAccountScopedState(currentUser?.id);
     setCurrentUser(null);
-    setSavedProductIds([]);
-    setConversations([]);
-    setNotifications([]);
-    setActiveConversationId(null);
-    setActiveChatProduct(null);
-    setPinnedConvIds([]);
-    setSpamConvIds([]);
-    setReportedListingIds([]);
     setSelectedCategory('All');
     setSearchQuery('');
     // Direct directly to login page on logout
@@ -8001,16 +8048,27 @@ export function MarketplaceProvider({ children }) {
   // - Preserves sold items in place (with Sold Out status) across navigation until page reload
   // - Prevents new items arriving in background from disrupting active feed until page reload
   const filteredProducts = useMemo(() => {
-    const sourceList = (Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0)
+    const cat = String(selectedCategory || 'All').trim().toLowerCase();
+    const isBooksFilter = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
+    const rawQ = String(searchQuery || '').toLowerCase().trim();
+    const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
+
+    let sourceList = (Array.isArray(sessionFeedProducts) && sessionFeedProducts.length > 0)
       ? sessionFeedProducts
       : (hasInitializedSessionFeedRef.current
         ? []
         : (Array.isArray(products) ? products.filter((p) => p && !p.isDeleted && String(p.status || '').toLowerCase().trim() === 'available') : []));
 
-    const cat = String(selectedCategory || 'All').trim().toLowerCase();
-    const isBooksFilter = ['books', 'books & notes', 'textbooks & notes'].includes(cat);
-    const rawQ = String(searchQuery || '').toLowerCase().trim();
-    const tokens = rawQ ? rawQ.split(/\s+/).filter(Boolean) : [];
+    // When a category or search filter is active, include extra matching items fetched into `products`.
+    if ((cat !== 'all' || tokens.length > 0) && Array.isArray(products) && products.length > 0 && sourceList !== products) {
+      const seenIds = new Set(sourceList.map((p) => String(p?.id || '').toLowerCase()).filter(Boolean));
+      const extras = products.filter((p) => {
+        if (!p || p.isDeleted || String(p.status || '').toLowerCase().trim() !== 'available') return false;
+        const pid = String(p.id || '').toLowerCase();
+        return pid && !seenIds.has(pid);
+      });
+      if (extras.length > 0) sourceList = [...sourceList, ...extras];
+    }
     return sourceList.filter((product) => {
       if (!product || product.status === 'pending_review') return false;
 

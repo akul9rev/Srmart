@@ -996,7 +996,6 @@ export const chatService = {
               messages: [],
               unread: unreadCount > 0,
               unreadCount: unreadCount,
-              status: isItemDeleted ? 'deleted' : (conv.listing?.status || 'available'),
             };
           });
 

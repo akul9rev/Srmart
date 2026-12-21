@@ -303,11 +303,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     };
   }, [visibilityKey]);
 
-  const isVisibleListing = item => !visibilityKey || dealVisibility.available.has(String(item.id).toLowerCase());
+  const availabilityError = dealVisibility.key === visibilityKey && dealVisibility.failed;
+  const isVisibleListing = item => !visibilityKey || availabilityError || dealVisibility.available.has(String(item.id).toLowerCase());
   const activeDeals = dealCandidates.filter(isVisibleListing);
   const homeProducts = homeCandidates.filter(isVisibleListing);
   const verifyingCards = Boolean(visibilityKey && dealVisibility.key !== visibilityKey);
-  const availabilityError = dealVisibility.key === visibilityKey && dealVisibility.failed;
 
   const filterKey = `${selectedCategory}__${(searchQuery || '').trim()}__${rotationKey}`;
   const prevFilterKeyRef = useRef(filterKey);

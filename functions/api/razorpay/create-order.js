@@ -182,8 +182,9 @@ export async function onRequest(context) {
     }
 
     const spotlightPlans = ['spotlight', 'spotlight_ext'];
-    const sameFamily = listing.boost_tier === plan.id ||
-      (spotlightPlans.includes(listing.boost_tier) && spotlightPlans.includes(plan.id));
+    const currentBoostTier = String(listing.boost_tier || '').toLowerCase().trim();
+    const sameFamily = currentBoostTier === plan.id ||
+      (spotlightPlans.includes(currentBoostTier) && spotlightPlans.includes(plan.id));
     if (listing.boost_tier && !sameFamily && Date.parse(listing.boosted_until) > Date.now()) {
       return respond({ error: 'Wait for the current boost to end before selecting a different boost.' }, 409);
     }

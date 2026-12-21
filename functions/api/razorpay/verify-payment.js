@@ -239,8 +239,10 @@ export async function onRequest(context) {
         const fullyRefunded = String(payment.status).toLowerCase() === 'refunded' &&
           Number(payment.amount_refunded) === Number(order.amount_paise);
         return jsonResponse({
-          error: fullyRefunded ? 'This payment was refunded.' : 'This payment has a refund in progress.',
-          refundState: fullyRefunded ? 'refunded' : 'submitted',
+          error: fullyRefunded
+            ? 'This payment was refunded.'
+            : 'This payment was partially refunded. Please contact support if your boost is missing.',
+          refundState: fullyRefunded ? 'refunded' : 'partial_refund',
         }, 409, request);
       }
     };

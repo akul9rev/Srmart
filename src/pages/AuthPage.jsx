@@ -902,12 +902,7 @@ export default function AuthPage({ currentPath, onNavigate }) {
             safeStorage.getItem('srmart_latest_recovery_request_time') ||
             0
           );
-          if (userEmail) {
-            const reqTime = safeStorage.getItem(`srmart_recovery_requested_${userEmail}`);
-            if (reqTime && Date.now() - Number(reqTime) > 60 * 60 * 1000) {
-              isExpired = true;
-            }
-          }
+          // Rely on server JWT expiry (checked above) and link req_t vs latestReqTime instead of stale local request age.
           // If this link was requested before the latest request, it has been superseded and is expired!
           if (latestReqTime > 0 && linkReqTime > 0 && linkReqTime < latestReqTime - 45000) {
             isExpired = true;

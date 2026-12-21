@@ -222,12 +222,15 @@ self.addEventListener('message', (event) => {
           const list = await self.registration.getNotifications({ tag: COMBINED_CHAT_TAG });
           for (const n of list) {
             const convCounts = { ...(n?.data?.convCounts || {}) };
-            const matchingKey = Object.keys(convCounts).find((k) => k.toLowerCase() === convIdToRemove.toLowerCase());
-            if (!matchingKey) {
+            const targetLower = convIdToRemove.toLowerCase();
+            const matchingKeys = Object.keys(convCounts).filter((k) => k.toLowerCase() === targetLower);
+            if (matchingKeys.length === 0) {
               if (Object.keys(convCounts).length === 0) n.close();
               continue;
             }
-            delete convCounts[matchingKey];
+            for (const key of matchingKeys) {
+              delete convCounts[key];
+            }
             const remainingIds = Object.keys(convCounts);
             if (remainingIds.length === 0) {
               n.close();
@@ -585,9 +588,9 @@ self.addEventListener('push', (event) => {
           // Fallback to fresh notification
         }
 
-        const previousCount = Number(convCounts[conversationId]?.count) || 0;
-        const previousName = String(convCounts[conversationId]?.senderName || '').trim();
-        convCounts[conversationId] = {
+        const previousCount = Number(convCounts[normalizedConvId]?.count) || 0;
+        const previousName = String(convCounts[normalizedConvId]?.senderName || '').trim();
+        convCounts[normalizedConvId] = {
           count: previousCount + 1,
           senderName: senderName || previousName || 'SRMART Student',
         };
@@ -602,8 +605,8 @@ self.addEventListener('push', (event) => {
           resolvedUrl = '/?openChat=inbox';
           resolvedConvId = '';
         } else {
-          resolvedUrl = `/?openChat=${encodeURIComponent(conversationId)}`;
-          resolvedConvId = conversationId;
+          resolvedUrl = `/?openChat=${encodeURIComponent(normalizedConvId)}`;
+          resolvedConvId = normalizedConvId;
         }
       }
 
@@ -611,6 +614,13 @@ self.addEventListener('push', (event) => {
       if (shouldPlaySound) {
         lastAudibleAt = Date.now();
       }
+
+      const canAttachQuickReplies = Boolean(
+        resolvedConvId &&
+        data.showQuickReplyActions === true &&
+        typeof data.actionToken === 'string' &&
+        data.actionToken.length > 0
+      );
 
       const notifOptions = {
         body: finalBody,
@@ -620,6 +630,14 @@ self.addEventListener('push', (event) => {
         renotify: conversationId ? (shouldPlaySound && nextCount > 1) : shouldPlaySound,
         silent: !shouldPlaySound,
         ...(shouldPlaySound ? { vibrate: [160, 60, 160] } : {}),
+        ...(canAttachQuickReplies
+          ? {
+              actions: [
+                { action: 'status_available', title: 'Available' },
+                { action: 'status_sold', title: 'Mark Sold' },
+              ],
+            }
+          : {}),
         data: {
           url: resolvedUrl,
           conversationId: resolvedConvId,
@@ -628,6 +646,7 @@ self.addEventListener('push', (event) => {
           count: nextCount,
           lastAt: Date.now(),
           lastAudibleAt,
+          ...(canAttachQuickReplies ? { actionToken: data.actionToken } : {}),
         },
       };
 

@@ -727,7 +727,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       const pId = String(p.id).toLowerCase();
       const pSlug = String(p.slug || '').toLowerCase();
       if (pId === currentId || (currentSlug && (pId === currentSlug || pSlug === currentSlug))) return false;
-      if (String(p.category || '').trim().toLowerCase() !== targetCat) return false;
+      if ((normalizeCategoryName(p.category) || '').toLowerCase() !== targetCat) return false;
       const s = String(p.status || '').toLowerCase().trim();
       const isSold = s === 'sold' || s === 'archived' || Boolean(p.isSold) || Boolean(p.sold_at);
       const isDeleted = s === 'deleted' || s === 'hidden' || Boolean(p.isDeleted);

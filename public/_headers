@@ -50,7 +50,7 @@
   Timing-Allow-Origin: *
 
 /images/*
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=86400
   Access-Control-Allow-Origin: *
   Timing-Allow-Origin: *
 

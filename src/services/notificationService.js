@@ -41,16 +41,6 @@ export const notificationService = {
     if (cached && (Date.now() - cached.timestamp < NOTIFICATIONS_CACHE_TTL_MS)) {
       return cached.data;
     }
-    try {
-      const sess = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_notifs_${cacheKey}`) : null;
-      if (sess) {
-        const parsed = JSON.parse(sess);
-        if (parsed && Array.isArray(parsed.data) && Date.now() - parsed.timestamp < NOTIFICATIONS_CACHE_TTL_MS) {
-          setBoundedCache(notificationsCache, cacheKey, parsed);
-          return parsed.data;
-        }
-      }
-    } catch (e) {}
 
     if (inFlightNotificationsReq.has(cacheKey)) {
       return inFlightNotificationsReq.get(cacheKey);

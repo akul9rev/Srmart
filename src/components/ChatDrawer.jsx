@@ -15,7 +15,7 @@ import { normalizeError } from '../utils/errorHandler';
 import { ChatMeetupBubble, ChatMeetupModal } from './ChatMeetupCard';
 import { featureService } from '../services/featureService';
 import { disableDeviceChatPush, getDeviceChatPushEnabled, getPushPermissionState, getPushSetupMessage, subscribeToPushNotifications } from '../services/pushService';
-import { rewindChatHistory } from '../utils/chatDrawerHistory';
+import { afterChatHistorySettles, rewindChatHistory } from '../utils/chatDrawerHistory';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { isUUID } from '../services/authService';
 import { isAppViewDevice, useIsAppView } from '../utils/deviceDetection';
@@ -390,7 +390,9 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     ? getPushSetupMessage(chatPushPermission)
     : chatPushStatus;
 
+  const activePushReqRef = useRef(0);
   const enableChatPush = useCallback(async (userId, permission) => {
+    const reqId = ++activePushReqRef.current;
     pendingChatPushUser.current = null;
     setSavingChatPush(true);
     setChatPushStatus(permission === 'default'
@@ -398,6 +400,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       : 'Turning on chat notifications…');
     try {
       const result = await subscribeToPushNotifications(userId, { enableChat: true });
+      if (reqId !== activePushReqRef.current) return;
       const currentPermission = getPushPermissionState();
       if (result.reason === 'dismissed' || (permission === 'denied' && result.reason === 'denied')) {
         pendingChatPushUser.current = userId;
@@ -406,9 +409,12 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       setChatPushEnabled(result.ok && currentPermission === 'granted');
       setChatPushStatus(result.ok ? '' : getPushSetupMessage(result.reason, result.detail));
     } catch {
+      if (reqId !== activePushReqRef.current) return;
       setChatPushStatus('Could not save your chat notification setting. Try again.');
     } finally {
-      setSavingChatPush(false);
+      if (reqId === activePushReqRef.current) {
+        setSavingChatPush(false);
+      }
     }
   }, []);
 
@@ -445,7 +451,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       }
     };
     const refreshWhenVisible = () => {
-      if (document.hidden) return;
+      if (document.hidden || savingChatPushRef.current) return;
       if (!pendingChatPushUser.current) setChatPushStatus('');
       void refresh();
     };
@@ -473,6 +479,20 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     if (savingChatPush || !currentUser?.id) return;
     const permission = getPushPermissionState();
     setChatPushPermission(permission);
+    if (permission === 'granted' && chatPushEnabled === null) {
+      setSavingChatPush(true);
+      setChatPushStatus('');
+      try {
+        const enabled = await getDeviceChatPushEnabled(currentUser.id);
+        setChatPushEnabled(getPushPermissionState() === 'granted' && enabled);
+      } catch {
+        setChatPushEnabled(null);
+        setChatPushStatus('Couldn’t check chat alerts. Tap the switch to retry.');
+      } finally {
+        setSavingChatPush(false);
+      }
+      return;
+    }
     if (permission !== 'granted' || !chatPushEnabled) {
       await enableChatPush(currentUser.id, permission);
       return;
@@ -505,6 +525,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   const handleDrawerTipTouchStart = (e) => {
     if (!isMobile || !isChatDrawerOpen || !e.touches?.[0]) return;
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, [role="button"]')) return;
     drawerDragStartYRef.current = e.touches[0].clientY;
     drawerDragStartXRef.current = e.touches[0].clientX;
     drawerDragStartTimeRef.current = Date.now();
@@ -761,7 +782,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   );
 
   const currentConvId = activeConversationId || (activeChatProduct && !isOwnActiveProduct ? `draft-${activeChatProduct.id}` : null);
-  const chatMarkedSpam = Boolean(currentConvId && spamConvIds.some(id => String(id) === String(currentConvId)));
+  const chatMarkedSpam = Boolean(currentConvId && spamConvIds.some(id => String(id).trim().toLowerCase() === String(currentConvId).trim().toLowerCase()));
   const chatManuallyMuted = Boolean(
     currentConvId &&
     mutedConvIds.some((id) => String(id).trim().toLowerCase() === String(currentConvId).trim().toLowerCase())
@@ -3365,12 +3386,14 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   // Non-spam conversations
   const regularConversations = React.useMemo(() => {
-    return (deliveredConversations || []).filter((c) => c && !(spamConvIds || []).includes(c.id));
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id).trim().toLowerCase()));
+    return (deliveredConversations || []).filter((c) => c && !spamSet.has(String(c.id).trim().toLowerCase()));
   }, [deliveredConversations, spamConvIds]);
 
   // Spam conversations
   const spamConversations = React.useMemo(() => {
-    return (deliveredConversations || []).filter((c) => c && (spamConvIds || []).includes(c.id));
+    const spamSet = new Set((spamConvIds || []).map((id) => String(id).trim().toLowerCase()));
+    return (deliveredConversations || []).filter((c) => c && spamSet.has(String(c.id).trim().toLowerCase()));
   }, [deliveredConversations, spamConvIds]);
 
   const getConvCountForItem = (item) => {
@@ -3628,6 +3651,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     } catch (err) {
       console.warn('Failed to unsend message on backend:', err);
       uniqueIds.forEach((id) => deletedMsgIdsRef.current.delete(id));
+      chatService.forgetUnsentMessageIds?.(uniqueIds);
       if (targetMsg) {
         setActiveMessages((prev) => {
           const alreadyPresent = prev.some((m) => isSameMsg(m, targetMsg));
@@ -3723,16 +3747,6 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               showToast("Couldn't upload photo. Please check your connection and try again.");
             } finally {
               setUploadingImage(false);
-              if (uploadedUrl) {
-                pendingFilesMapRef.current.delete(task.clientTempId);
-                if (task.localPreviewUrl) {
-                  setTimeout(() => {
-                    try {
-                      URL.revokeObjectURL(task.localPreviewUrl);
-                    } catch (e) { }
-                  }, 3500);
-                }
-              }
             }
             if (!uploadedUrl) {
               if (task.fileToSend) {
@@ -3789,6 +3803,13 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
             (String(task.targetConvId).startsWith('draft-') && (!sentMsg?.conversationId || String(currentConvIdRef.current || '') === String(sentMsg.conversationId)));
           if (sentMsg) {
             pendingFilesMapRef.current.delete(task.clientTempId);
+            if (task.localPreviewUrl) {
+              setTimeout(() => {
+                try {
+                  URL.revokeObjectURL(task.localPreviewUrl);
+                } catch (e) { }
+              }, 3500);
+            }
             if (isStillSameConv) {
               setActiveMessages((prev) =>
                 prev.map((m) => {
@@ -3821,7 +3842,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               setActiveMessages((prev) =>
                 prev.map((m) =>
                   (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                    ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
+                    ? { ...m, failed: true, ...(uploadedUrl ? { uploadedRetryUrl: uploadedUrl } : {}), _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
                     : m
                 )
               );
@@ -3833,7 +3854,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                       ...c,
                       messages: (c.messages || []).map((m) =>
                         (m.id === task.clientTempId || (m.clientMsgId && m.clientMsgId === task.clientTempId))
-                          ? { ...m, failed: true, _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
+                          ? { ...m, failed: true, ...(uploadedUrl ? { uploadedRetryUrl: uploadedUrl } : {}), _hasPendingFile: Boolean(task.fileToSend || m._hasPendingFile) }
                           : m
                       ),
                     }
@@ -5820,7 +5841,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                         <button
                           onClick={() => {
                             handleClose();
-                            handleNav('/publish');
+                            afterChatHistorySettles(() => handleNav('/publish'));
                           }}
                           className="px-5 py-2.5 bg-[#70D100] text-black font-bold text-xs uppercase tracking-wider rounded-full hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-md inline-block"
                         >

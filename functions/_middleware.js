@@ -163,7 +163,12 @@ function resolveStaticMeta(url) {
 
 async function resolveProductMeta(slug, env, context) {
   const cleanSlug = String(slug || '').trim().toLowerCase();
-  if (!cleanSlug || !/^[a-z0-9-]+$/.test(cleanSlug)) return null;
+  if (!cleanSlug || !/^[a-z0-9-]+$/.test(cleanSlug)) {
+    return {
+      robots: 'noindex, nofollow',
+      canonical: `${BASE_URL}/product/`,
+    };
+  }
 
   const cache = caches.default;
   const cacheKey = new Request(`${BASE_URL}/__seo_product/${cleanSlug}`, { method: 'GET' });
@@ -183,7 +188,7 @@ async function resolveProductMeta(slug, env, context) {
   const timeoutId = setTimeout(() => controller.abort(), 3000);
   try {
     const res = await fetch(
-      `${supabaseHost}/rest/v1/listings?select=title,price,category,condition,description,cover_image_url,status&slug=eq.${encodeURIComponent(cleanSlug)}&limit=1`,
+      `${supabaseHost}/rest/v1/listings?select=title,price,category,condition,description,cover_image_url,status,sold_at,auto_delete_at,photos_purged:specifications->>photos_purged&slug=eq.${encodeURIComponent(cleanSlug)}&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -198,7 +203,12 @@ async function resolveProductMeta(slug, env, context) {
     const item = Array.isArray(rows) ? rows[0] : null;
 
     let meta;
-    if (!item || (item.status !== 'available' && item.status !== 'sold')) {
+    const isSoldExpired =
+      item?.status === 'sold' &&
+      ((item.auto_delete_at && new Date(item.auto_delete_at).getTime() <= Date.now()) ||
+        (item.sold_at && Date.now() - new Date(item.sold_at).getTime() > 7 * 24 * 60 * 60 * 1000) ||
+        item.photos_purged === 'true');
+    if (!item || (item.status !== 'available' && item.status !== 'sold') || isSoldExpired) {
       meta = {
         robots: 'noindex, nofollow',
         canonical: `${BASE_URL}/product/${cleanSlug}`,
@@ -228,7 +238,7 @@ async function resolveProductMeta(slug, env, context) {
 
     try {
       const cacheRes = new Response(JSON.stringify(meta), {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, s-maxage=300' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120, s-maxage=120' },
       });
       if (context && typeof context.waitUntil === 'function') {
         context.waitUntil(cache.put(cacheKey, cacheRes).catch(() => {}));
