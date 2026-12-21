@@ -311,7 +311,9 @@ export async function verifyBoostPayment(pendingPayload, { retries = 1, fallback
       return verifyPayload;
     } catch (err) {
       lastErr = err;
-      if (!err.pendingVerification && !err.paymentRefunded) err.pendingVerification = pendingPayload;
+      if (!err.pendingVerification && !err.paymentRefunded && !['partial_refund', 'failed'].includes(err.refundState)) {
+        err.pendingVerification = pendingPayload;
+      }
       const isRetryable = (!err.status || err.status >= 500) && attempt < retries;
       if (isRetryable && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         await new Promise((r) => setTimeout(r, 1200));
