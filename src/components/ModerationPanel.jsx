@@ -1,18 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { notifyModeration } from '../services/moderationAlert';
 
 const reasons = ['Spam or misleading information', 'Scam or fraud', 'Offensive content', 'Prohibited item', 'Duplicate listing', 'Other'];
-const button = 'min-h-10 px-3 rounded-xl border border-white/20 hover:bg-white/10 text-sm';
-const card = 'rounded-2xl bg-[#10120e] p-4 text-white text-sm space-y-3 break-words';
+const button = 'min-h-9 px-3 rounded-xl border border-white/20 hover:bg-white/10 text-xs sm:text-sm font-medium transition-colors cursor-pointer disabled:opacity-50';
+const card = 'rounded-2xl bg-[#10120e] border border-white/10 p-4 text-white text-sm space-y-3 break-words';
 const date = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function Pages({ offset, count, onChange }) {
   if (!offset && count < 20) return null;
-  return <div className="flex gap-2">
-    {offset > 0 && <button className={button} onClick={() => onChange(offset - 20)}>Previous</button>}
-    {count === 20 && <button className={button} onClick={() => onChange(offset + 20)}>Next</button>}
-  </div>;
+  return (
+    <div className="flex gap-2 pt-1">
+      {offset > 0 && <button type="button" className={button} onClick={() => onChange(offset - 20)}>Previous</button>}
+      {count === 20 && <button type="button" className={button} onClick={() => onChange(offset + 20)}>Next</button>}
+    </div>
+  );
 }
 
 export default function ModerationPanel({ userId }) {
@@ -21,6 +24,7 @@ export default function ModerationPanel({ userId }) {
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get('moderation') === 'reports' ? 'reports' : '');
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState([]);
+  const [expandedListingId, setExpandedListingId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -44,34 +48,66 @@ export default function ModerationPanel({ userId }) {
     supabase.rpc('my_moderation', { p_action: tab, p_offset: offset }).then(({ data, error }) => {
       if (!active) return;
       if (error) setError('Couldn’t load this list. Refresh to retry.');
-      else setRows(data);
+      else setRows(Array.isArray(data) ? data : []);
       setLoading(false);
     });
     return () => { active = false; };
   }, [inbox?.admin, tab, offset, revision]);
 
+  const groupedListings = useMemo(() => {
+    if (tab !== 'reports') return [];
+    const map = new Map();
+    for (const row of rows) {
+      const key = row.id;
+      if (!map.has(key)) {
+        map.set(key, {
+          id: row.id,
+          title: row.title,
+          slug: row.slug,
+          cover_image_url: row.cover_image_url,
+          seller_id: row.seller_id,
+          full_name: row.full_name,
+          status: row.status,
+          is_suspended: row.is_suspended,
+          total: Number(row.total) || 1,
+          latestAt: row.created_at,
+          reports: [],
+        });
+      }
+      const group = map.get(key);
+      group.reports.push(row);
+      if (Number(row.total) > group.total) group.total = Number(row.total);
+      if (row.created_at && new Date(row.created_at) > new Date(group.latestAt || 0)) {
+        group.latestAt = row.created_at;
+      }
+    }
+    return Array.from(map.values());
+  }, [rows, tab]);
+
   async function confirm(event) {
     event.preventDefault();
     if (saving || !pending) return;
-    const { action, row } = pending;
+    const { action, targetId, listingId, slug } = pending;
     const form = new FormData(event.currentTarget);
-    const account = action === 'block' || action === 'unblock';
     setSaving(true);
     setError('');
     try {
       const { error } = await supabase.rpc('my_moderation', {
-        p_action: action, p_target: account ? row.seller_id || row.id : row.report_id,
-        p_reason: form.get('reason') || '', p_remarks: String(form.get('remarks') || '').trim(),
+        p_action: action,
+        p_target: targetId,
+        p_reason: form.get('reason') || '',
+        p_remarks: String(form.get('remarks') || '').trim(),
       });
       if (error) throw error;
       if (action === 'remove') {
-        void notifyModeration('removal', row.id);
-        for (const key of [row.id, row.slug].filter(Boolean)) {
+        void notifyModeration('removal', listingId);
+        for (const key of [listingId, slug].filter(Boolean)) {
           fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
             method: 'HEAD',
             headers: { 'Cache-Control': 'no-cache' },
           }).catch(() => {});
         }
+        setExpandedListingId(null);
       }
       setPending(null);
       setRevision(value => value + 1);
@@ -82,76 +118,311 @@ export default function ModerationPanel({ userId }) {
     }
   }
 
+  function renderConfirmForm() {
+    if (!pending) return null;
+    const labelMap = {
+      remove: 'Remove this listing? The seller will see your reason and remarks.',
+      block: 'Block this account until you unblock it?',
+      unblock: 'Restore access for this account?',
+      dismiss: 'Dismiss this report and keep the listing as it is?',
+    };
+    return (
+      <form onSubmit={confirm} className="rounded-xl bg-white/5 border border-white/15 p-3 space-y-2.5">
+        <p className="text-xs sm:text-sm font-semibold text-white">{labelMap[pending.action]}</p>
+        {pending.action === 'remove' && (
+          <>
+            <select
+              className="w-full rounded-lg bg-neutral-900 border border-white/15 p-2.5 text-sm text-white"
+              name="reason"
+              aria-label="Removal reason"
+              required
+              defaultValue=""
+            >
+              <option disabled value="">Select a reason</option>
+              {reasons.map(reason => <option key={reason}>{reason}</option>)}
+            </select>
+            <textarea
+              name="remarks"
+              aria-label="Remarks for seller"
+              maxLength={500}
+              placeholder="Remarks for seller (required for Other)"
+              className="w-full rounded-lg bg-neutral-900 border border-white/15 p-2.5 text-sm text-white"
+            />
+          </>
+        )}
+        <div className="flex gap-2">
+          <button disabled={saving} className={`${button} bg-[#70D100] text-black border-[#70D100] hover:bg-[#82e316]`}>
+            {saving ? 'Saving…' : `Confirm ${pending.action}`}
+          </button>
+          <button
+            type="button"
+            className={button}
+            disabled={saving}
+            onClick={() => { setPending(null); setError(''); }}
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   if (!inbox) return null;
-  return <>
-    {(inbox.notices.length > 0 || noticeOffset > 0) && <section className={card}>
-      <h2 className="font-bold">Removed listings</h2>
-      {inbox.notices.map(item => <div key={item.listing_id || item.created_at} className="border-t border-white/10 pt-2">
-        <strong>{item.title}</strong> · {date(item.created_at)}
-        <p>{item.reason}</p>
-        {item.remarks && <p className="text-white/75 whitespace-pre-wrap">{item.remarks}</p>}
-      </div>)}
-      <Pages offset={noticeOffset} count={inbox.notices.length} onChange={setNoticeOffset} />
-    </section>}
-    {inbox.admin && <section className={card} aria-label="Moderation">
-      <div className="flex flex-wrap gap-2">
-        {['reports', 'blocked'].map(key => <button key={key} disabled={saving} aria-expanded={tab === key}
-          className={button + (tab === key ? ' bg-[#70D100] text-black font-bold hover:bg-[#70D100]' : '')}
-          onClick={() => { setTab(tab === key ? '' : key); setOffset(0); setPending(null); }}>
-          {key === 'reports' ? 'Reports' : 'Blocked accounts'}
-        </button>)}
-        {tab && <button className="ml-auto text-[#91dc47]" disabled={saving}
-          onClick={() => { setPending(null); setRevision(value => value + 1); }}>Refresh</button>}
-      </div>
-      {tab && <>
-        {loading && <p role="status">Loading…</p>}
-        {!loading && !rows.length && !error && <p className="text-white/65">{offset ? 'End of list.' : tab === 'reports' ? 'No open reports.' : 'No blocked accounts.'}</p>}
-        {rows.map(row => {
-          const reported = tab === 'reports';
-          const id = row.seller_id || row.id;
-          const ask = action => { setError(''); setPending({ action, row }); };
-          return <article key={row.report_id || row.id} className="border-t border-white/15 pt-3 space-y-2">
-            <div className="flex items-center gap-3">
-              {reported && row.cover_image_url && <img className="size-14 object-cover rounded-lg" alt="" src={row.cover_image_url} loading="lazy" referrerPolicy="no-referrer" />}
-              <div className="min-w-0">
-                {reported && <p className="font-semibold">{row.title} · {row.total} open</p>}
-                <p>{row.full_name} · <span className="font-mono text-white/65">{id.slice(0,8)}</span></p>
-                <p className="text-xs text-white/65">{reported ? date(row.created_at) : row.suspended_at && 'Blocked ' + date(row.suspended_at)}</p>
-              </div>
+  return (
+    <>
+      {(inbox.notices.length > 0 || noticeOffset > 0) && (
+        <section className={card}>
+          <h2 className="font-bold text-base">Removed listings</h2>
+          {inbox.notices.map(item => (
+            <div key={item.listing_id || item.created_at} className="border-t border-white/10 pt-2.5 space-y-0.5">
+              <p className="font-semibold text-white">{item.title} <span className="text-xs font-normal text-white/55">· {date(item.created_at)}</span></p>
+              <p className="text-amber-300 text-xs">{item.reason}</p>
+              {item.remarks && <p className="text-white/75 text-xs whitespace-pre-wrap">{item.remarks}</p>}
             </div>
-            {reported && <div><strong>{row.reason}</strong><p className="text-white/75">{row.description}</p></div>}
-            {pending?.row === row ? <form onSubmit={confirm} className="space-y-2">
-              <p className="font-semibold">{{
-                remove: 'Remove this listing? The seller will see your reason and remarks.',
-                block: 'Block this account until you unblock it?',
-                unblock: 'Restore access for this account?',
-                dismiss: 'Dismiss this report and keep the listing as it is?',
-              }[pending.action]}</p>
-              {pending.action === 'remove' && <>
-                <select className="w-full rounded-lg bg-neutral-800 p-3" name="reason" aria-label="Removal reason" required defaultValue="">
-                  <option disabled value="">Select a reason</option>
-                  {reasons.map(reason => <option key={reason}>{reason}</option>)}
-                </select>
-                <textarea name="remarks" aria-label="Remarks for seller" maxLength={500} placeholder="Remarks for seller (required for Other)"
-                  className="w-full bg-neutral-800 rounded-lg p-3" />
-              </>}
-              <div className="flex gap-2">
-                <button disabled={saving} className={button + ' text-[#91dc47]'}>{saving ? 'Saving…' : 'Confirm ' + pending.action}</button>
-                <button type="button" className={button} disabled={saving} onClick={() => { setPending(null); setError(''); }}>Cancel</button>
-              </div>
-            </form> : <div className="flex gap-2 flex-wrap">
-              {reported ? <>
-                {row.status !== 'deleted' && <a className={button + ' inline-flex items-center'} href={'/product/' + encodeURIComponent(row.slug || row.id)}>View listing</a>}
-                <button disabled={saving} className={button} onClick={() => ask('dismiss')}>Dismiss</button>
-                {row.status !== 'deleted' && <button disabled={saving} className={button + ' text-red-300'} onClick={() => ask('remove')}>Remove</button>}
-                {id !== userId && !row.is_suspended && <button disabled={saving} className={button + ' text-red-300'} onClick={() => ask('block')}>Block account</button>}
-              </> : <button disabled={saving} className={button} onClick={() => ask('unblock')}>Unblock</button>}
-            </div>}
-          </article>;
-        })}
-        {error && <p role="alert" className="text-red-300">{error}</p>}
-        {!saving && <Pages offset={offset} count={rows.length} onChange={next => { setPending(null); setOffset(next); }} />}
-      </>}
-    </section>}
-  </>;
+          ))}
+          <Pages offset={noticeOffset} count={inbox.notices.length} onChange={setNoticeOffset} />
+        </section>
+      )}
+
+      {inbox.admin && (
+        <section className={card} aria-label="Moderation">
+          <div className="flex items-center flex-wrap gap-2">
+            {['reports', 'blocked'].map(key => (
+              <button
+                key={key}
+                type="button"
+                disabled={saving}
+                aria-expanded={tab === key}
+                className={button + (tab === key ? ' bg-[#70D100] text-black font-bold border-[#70D100] hover:bg-[#70D100]' : ' text-white/80')}
+                onClick={() => {
+                  setTab(tab === key ? '' : key);
+                  setOffset(0);
+                  setPending(null);
+                  setExpandedListingId(null);
+                }}
+              >
+                {key === 'reports' ? 'Reports' : 'Blocked accounts'}
+              </button>
+            ))}
+            {tab && (
+              <button
+                type="button"
+                className="ml-auto text-xs font-semibold text-[#91dc47] hover:underline cursor-pointer disabled:opacity-50"
+                disabled={saving}
+                onClick={() => { setPending(null); setRevision(value => value + 1); }}
+              >
+                Refresh
+              </button>
+            )}
+          </div>
+
+          {tab === 'reports' && (
+            <div className="space-y-2.5">
+              {loading && <p role="status" className="text-white/60 text-xs py-2">Loading…</p>}
+              {!loading && groupedListings.length === 0 && !error && (
+                <p className="text-white/60 text-xs py-2">{offset ? 'End of list.' : 'No open reports.'}</p>
+              )}
+
+              {groupedListings.map(group => {
+                const isOpen = expandedListingId === group.id;
+                const complaintLabel = group.total === 1 ? '1 complaint' : `${group.total} complaints`;
+                const pendingOnGroup = pending && pending.listingId === group.id;
+                return (
+                  <article key={group.id} className="rounded-xl border border-white/15 bg-black/40 overflow-hidden">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        setError('');
+                        setPending(null);
+                        setExpandedListingId(isOpen ? null : group.id);
+                      }}
+                      className="w-full p-3 flex items-center gap-3 text-left hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      {group.cover_image_url ? (
+                        <img
+                          className="size-12 object-cover rounded-lg shrink-0 bg-white/5"
+                          alt=""
+                          src={group.cover_image_url}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="size-12 rounded-lg shrink-0 bg-white/5 border border-white/10" />
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-white truncate">{group.title}</p>
+                        <p className="text-xs text-white/60 truncate">
+                          {group.full_name} · {date(group.latestAt)}
+                          {group.status === 'deleted' ? ' · Removed' : ''}
+                          {group.is_suspended ? ' · Blocked' : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                          group.total >= 5
+                            ? 'bg-red-500/20 text-red-300 border border-red-400/35'
+                            : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                        }`}>
+                          {complaintLabel}
+                        </span>
+                        {isOpen
+                          ? <ChevronDown size={16} className="text-white/60" aria-hidden="true" />
+                          : <ChevronRight size={16} className="text-white/60" aria-hidden="true" />}
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div className="px-3 pb-3 pt-2 border-t border-white/10 space-y-3 bg-[#141711]">
+                        <div className="flex flex-wrap gap-2">
+                          {group.status !== 'deleted' && (
+                            <a
+                              className={`${button} inline-flex items-center text-white/90`}
+                              href={`/product/${encodeURIComponent(group.slug || group.id)}`}
+                            >
+                              View listing
+                            </a>
+                          )}
+                          {group.status !== 'deleted' && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              className={`${button} text-red-300 border-red-400/35 hover:bg-red-500/15`}
+                              onClick={() => {
+                                setError('');
+                                setPending({
+                                  action: 'remove',
+                                  targetId: group.reports[0].report_id,
+                                  listingId: group.id,
+                                  slug: group.slug,
+                                });
+                              }}
+                            >
+                              Remove listing
+                            </button>
+                          )}
+                          {group.seller_id !== userId && !group.is_suspended && (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              className={`${button} text-red-300 border-red-400/35 hover:bg-red-500/15`}
+                              onClick={() => {
+                                setError('');
+                                setPending({
+                                  action: 'block',
+                                  targetId: group.seller_id,
+                                  listingId: group.id,
+                                });
+                              }}
+                            >
+                              Block seller
+                            </button>
+                          )}
+                        </div>
+
+                        {pendingOnGroup && (pending.action === 'remove' || pending.action === 'block') && renderConfirmForm()}
+
+                        <div className="space-y-2">
+                          <p className="text-[11px] uppercase tracking-wider font-semibold text-white/50">
+                            Individual complaints ({group.reports.length}{group.total > group.reports.length ? ` of ${group.total} on this page` : ''})
+                          </p>
+                          {group.reports.map((report, idx) => (
+                            <div key={report.report_id} className="rounded-xl bg-black/40 border border-white/10 p-3 space-y-2">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-white text-xs sm:text-sm">
+                                    #{idx + 1} · {report.reason}
+                                  </p>
+                                  <p className="text-[11px] text-white/50">{date(report.created_at)}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  className="px-2.5 py-1 rounded-lg border border-white/15 text-[11px] font-medium text-white/75 hover:bg-white/10 cursor-pointer shrink-0 disabled:opacity-50"
+                                  onClick={() => {
+                                    setError('');
+                                    setPending({
+                                      action: 'dismiss',
+                                      targetId: report.report_id,
+                                      listingId: group.id,
+                                    });
+                                  }}
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                              {report.description && (
+                                <p className="text-xs text-white/75 whitespace-pre-wrap">{report.description}</p>
+                              )}
+                              {pending?.action === 'dismiss' && pending.targetId === report.report_id && renderConfirmForm()}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+
+              {error && <p role="alert" className="text-red-300 text-xs">{error}</p>}
+              {!saving && (
+                <Pages
+                  offset={offset}
+                  count={rows.length}
+                  onChange={next => { setPending(null); setExpandedListingId(null); setOffset(next); }}
+                />
+              )}
+            </div>
+          )}
+
+          {tab === 'blocked' && (
+            <div className="space-y-2.5">
+              {loading && <p role="status" className="text-white/60 text-xs py-2">Loading…</p>}
+              {!loading && !rows.length && !error && (
+                <p className="text-white/60 text-xs py-2">{offset ? 'End of list.' : 'No blocked accounts.'}</p>
+              )}
+
+              {rows.map(row => (
+                <article key={row.id} className="rounded-xl border border-white/15 bg-black/40 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">
+                        {row.full_name} <span className="font-mono text-xs text-white/50">· {row.id.slice(0, 8)}</span>
+                      </p>
+                      <p className="text-xs text-white/60">
+                        {row.suspended_at ? `Blocked ${date(row.suspended_at)}` : 'Blocked'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      className={button}
+                      onClick={() => {
+                        setError('');
+                        setPending({ action: 'unblock', targetId: row.id });
+                      }}
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                  {pending?.action === 'unblock' && pending.targetId === row.id && renderConfirmForm()}
+                </article>
+              ))}
+
+              {error && <p role="alert" className="text-red-300 text-xs">{error}</p>}
+              {!saving && (
+                <Pages
+                  offset={offset}
+                  count={rows.length}
+                  onChange={next => { setPending(null); setOffset(next); }}
+                />
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
 }
