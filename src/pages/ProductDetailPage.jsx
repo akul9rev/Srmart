@@ -974,7 +974,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       if (res?.success === true) {
         setReportModalOpen(false);
         setReportDescription('');
-        showToast('Report submitted for review.');
+        showToast('Report submitted.');
       } else {
         const norm = normalizeError(res?.error || new Error('Submission failed'), 'general');
         showToast(norm.message || "Couldn't submit the report. Please try again.");
@@ -1604,12 +1604,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               <div>
                 <div className="font-bold text-red-300">Listing Reported by You</div>
                 <div className="text-xs text-red-200/80 mt-0.5">
-                  You reported this listing for campus community review. Our moderation team is actively reviewing it.
+                  You have reported this listing. Report submitted.
                 </div>
               </div>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-mono font-medium bg-red-500/20 text-red-300 border border-red-500/40 flex-shrink-0">
-              Under Review
+              Reported
             </span>
           </div>
         )}
@@ -1854,14 +1854,14 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 {/* Direct Report Icon Button - ONLY for non-owners */}
                 {!isOwner && (
                   <button
-                    onClick={isProductReported ? () => showToast('You have already reported this listing. Our team is reviewing it.') : handleOpenReportModal}
+                    onClick={isProductReported ? () => showToast('You have already reported this listing.') : handleOpenReportModal}
                     className={`p-1.5 lg:p-2 rounded-full transition-all cursor-pointer shadow-sm group ${
                       isProductReported
                         ? 'bg-red-500/25 text-red-300 border border-red-500/50'
                         : 'bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-400 border border-white/15 hover:border-red-500/40'
                     }`}
-                    title={isProductReported ? 'Reported (Under Review)' : 'Report listing'}
-                    aria-label={isProductReported ? 'Reported (Under Review)' : 'Report listing'}
+                    title={isProductReported ? 'Reported' : 'Report listing'}
+                    aria-label={isProductReported ? 'Reported' : 'Report listing'}
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill={isProductReported ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:scale-110 transition-transform">
                       <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />

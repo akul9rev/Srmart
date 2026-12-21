@@ -2356,7 +2356,7 @@ export const listingService = {
         error.message?.includes('unique') ||
         error.message?.includes('idx_unique_report')
       ) {
-        throw new Error('You have already submitted a report for this listing. Our moderation team is reviewing it.');
+        throw new Error('You have already submitted a report for this listing.');
       }
       if (error.message?.includes('cannot report your own')) {
         throw new Error('You cannot report your own listing.');
