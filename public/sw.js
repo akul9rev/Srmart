@@ -473,6 +473,13 @@ self.addEventListener('push', (event) => {
         data = {};
       }
 
+      if (data.kind === 'report' || data.kind === 'removal') {
+        await self.registration.showNotification(data.title, {
+          body: data.body, tag: data.tag, icon: '/favicon-192x192.png', badge: '/favicon-96x96.png',
+          data: { url: data.kind === 'report' ? '/myspace?moderation=reports' : '/myspace' },
+        });
+        return;
+      }
       const conversationId = data.conversationId ? String(data.conversationId) : '';
       if (!conversationId) return;
       const listingId = data.listingId ? String(data.listingId) : '';

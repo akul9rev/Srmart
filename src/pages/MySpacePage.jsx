@@ -7,6 +7,7 @@ import { savedService } from '../services/savedService';
 import { featureService } from '../services/featureService';
 import { compressImage } from '../utils/imageCompressor';
 import ProductCard from '../components/ProductCard';
+import ModerationPanel from '../components/ModerationPanel';
 import BoostListingModal, { getPersistedOpenBoostListingId } from '../components/BoostListingModal';
 import { getActiveBoostInfo } from '../services/paymentService';
 import { useSEO } from '../hooks/useSEO';
@@ -1318,7 +1319,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
           </div>
 
           {/* ========================================================================= */}
-          {/* TAB SWITCHER (SAVED ITEMS & MY LISTED ITEMS ONLY)                         */}
+          {currentUser?.id && <ModerationPanel key={currentUser.id} userId={currentUser.id} />}
           {/* ========================================================================= */}
           <div className="bg-black rounded-2xl p-2 border border-white/15 shadow-xl flex items-center justify-between gap-2">
             <button

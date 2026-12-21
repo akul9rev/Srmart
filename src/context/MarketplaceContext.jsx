@@ -9,6 +9,7 @@ import { listingService } from '../services/listingService';
 import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
+import { notifyModeration } from '../services/moderationAlert';
 import { sendChatPushAlert, unsubscribeFromPushNotifications } from '../services/pushService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
@@ -3667,6 +3668,10 @@ export function MarketplaceProvider({ children }) {
           (payload) => {
             const updated = payload?.new;
             if (!updated?.id) return;
+            if (updated.is_suspended && updated.id === currentUserRef.current?.id) {
+              void logoutUser();
+              return;
+            }
             applyLiveProfileUpdate({
               userId: updated.id,
               name: updated.full_name,
@@ -7536,6 +7541,7 @@ export function MarketplaceProvider({ children }) {
 
       // Permanently record submitted report for persistent listing alerts
       if (res && res.success !== false) {
+        if (res.listingId) void notifyModeration('report', res.listingId);
         const idsToAdd = [targetListingId, targetSlug, res?.listingId].filter(Boolean).map(String);
         if (idsToAdd.length > 0) {
           setReportedListingIds((prev) => {

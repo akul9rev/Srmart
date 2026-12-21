@@ -258,26 +258,11 @@ export const authService = {
     if (!email || !isSupabaseConfigured) return false;
     const cleanEmail = email.trim().toLowerCase();
     try {
-      const cached = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`srmart_suspended_${cleanEmail}`) : null;
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed.suspended === 'boolean' && Date.now() - parsed.timestamp < 900000) {
-          return parsed.suspended;
-        }
-      }
-    } catch (e) { }
-
-    try {
       const { data, error } = await supabase.rpc('is_email_suspended', {
         p_email: cleanEmail,
       });
       if (!error && typeof data === 'boolean') {
         this._suspendedEmailsSupported = true;
-        try {
-          if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.setItem(`srmart_suspended_${cleanEmail}`, JSON.stringify({ suspended: data, timestamp: Date.now() }));
-          }
-        } catch (e) { }
         return data;
       }
     } catch (e) { }
