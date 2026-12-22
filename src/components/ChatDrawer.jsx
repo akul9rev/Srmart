@@ -4192,6 +4192,11 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const handleViewProduct = (productId) => {
     if (!productId) return;
     const productPath = `/product/${productId}`;
+    // Already viewing this exact product underneath the chat drawer — just close chat cleanly.
+    if (productPath === window.location.pathname) {
+      handleClose();
+      return;
+    }
     const convToRestore = currentConvId || activeConversationId || null;
 
     // Preserve #chat-conv in the history entry underneath /product/:id so pressing Back reopens this exact conversation.

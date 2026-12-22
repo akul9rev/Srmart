@@ -1466,6 +1466,8 @@ export function MarketplaceProvider({ children }) {
       sessionStorage.removeItem('srmart_cached_conversations');
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
+      sessionStorage.removeItem('srmart_return_to_chat_conv');
+      sessionStorage.removeItem('srmart_return_to_chat_product_path');
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
         const k = sessionStorage.key(i);
         if (k && (k.startsWith('srmart_conv_meta_') || k.startsWith('srmart_conv_messages_') || k.startsWith('srmart_msgs_') || k.startsWith('srmart_convs_'))) {

@@ -733,6 +733,11 @@ export default function App() {
     );
 
     try {
+      const returnChatProduct = sessionStorage.getItem('srmart_return_to_chat_product_path');
+      if (returnChatProduct && targetClean !== returnChatProduct) {
+        sessionStorage.removeItem('srmart_return_to_chat_product_path');
+        sessionStorage.removeItem('srmart_return_to_chat_conv');
+      }
       sessionStorage.setItem('srmart_last_exited_path', fullCurrent);
       if (!isCurrentAuth) {
         if (!fullCurrent.startsWith('/product/')) {
