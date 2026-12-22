@@ -139,12 +139,17 @@ export function savePublishDraft(userId, editId, draftData) {
 function persistPublishDraft(userId, editId, draftData) {
   const [primaryKey] = getDraftKeys(userId, editId);
   const durableUrl = value => typeof value === 'string' && !/^(data:|blob:)/i.test(value) ? value : '';
+  const hasLocalPhotos =
+    (draftData.images || []).some(v => typeof v === 'string' && /^(data:|blob:)/i.test(v)) ||
+    (draftData.originalImages || []).some(v => typeof v === 'string' && /^(data:|blob:)/i.test(v)) ||
+    Object.values(draftData.coverViewImages || {}).some(v => typeof v === 'string' && /^(data:|blob:)/i.test(v));
   const textDraft = {
     ...draftData,
     images: (draftData.images || []).map(durableUrl),
     originalImages: (draftData.originalImages || []).map(durableUrl),
     coverViewImages: Object.fromEntries(Object.entries(draftData.coverViewImages || {})
       .map(([key, value]) => [key, durableUrl(value)])),
+    ...(hasLocalPhotos ? { _hasStrippedImages: true } : {}),
   };
   const json = JSON.stringify(textDraft);
   try { window.sessionStorage.setItem(primaryKey, json); } catch {}

@@ -4189,11 +4189,18 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
   };
 
-  const handleViewProduct = (productId) => {
+  const handleViewProduct = (productId, altKeys = []) => {
     if (!productId) return;
     const productPath = `/product/${productId}`;
-    // Already viewing this exact product underneath the chat drawer — just close chat cleanly.
-    if (productPath === window.location.pathname) {
+    const currentPath = window.location.pathname;
+    // Already viewing this exact product underneath the chat drawer (match either slug or UUID) — just close chat cleanly.
+    const currentSlugOrId = currentPath.startsWith('/product/')
+      ? decodeURIComponent(currentPath.slice('/product/'.length)).replace(/\/+$/, '').toLowerCase()
+      : '';
+    const candidateKeys = [productId, ...altKeys, currentConv?.productId, currentConv?.productSlug]
+      .filter(Boolean)
+      .map((k) => String(k).trim().toLowerCase());
+    if (currentSlugOrId && candidateKeys.includes(currentSlugOrId)) {
       handleClose();
       return;
     }
@@ -4712,7 +4719,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                             return (
                               <div className="bg-[#171914] border border-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs shadow-xs">
                                 <div
-                                  onClick={() => targetProdKey && handleViewProduct(targetProdKey)}
+                                  onClick={() => targetProdKey && handleViewProduct(targetProdKey, [convProduct?.id, convProduct?.slug, currentConv?.productId, currentConv?.productSlug])}
                                   className="flex items-center gap-2.5 truncate cursor-pointer group"
                                 >
                                   {(() => {
@@ -4767,7 +4774,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                 {targetProdKey && (
                                   <button
                                     type="button"
-                                    onClick={() => handleViewProduct(targetProdKey)}
+                                    onClick={() => handleViewProduct(targetProdKey, [convProduct?.id, convProduct?.slug, currentConv?.productId, currentConv?.productSlug])}
                                     className="text-[11px] font-bold uppercase tracking-wider text-black bg-[#70D100] px-3 py-1 rounded-full hover:bg-[#70D100]/90 transition-all flex-shrink-0 cursor-pointer shadow-sm"
                                   >
                                     View Item

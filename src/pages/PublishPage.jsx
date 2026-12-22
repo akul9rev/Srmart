@@ -615,7 +615,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     loadPublishDraftIndexedDB(currentUser?.id, null).then((indexed) => {
       if (cancelled) return;
       const cached = getInitialPublishDraft(currentUser?.id, null);
-      const draft = indexed && (!cached || (indexed.updatedAt || 0) >= (cached.updatedAt || 0))
+      const draft = indexed && (!cached || (indexed.updatedAt || 0) >= (cached.updatedAt || 0) || (cached._hasStrippedImages && !indexed._hasStrippedImages))
         ? indexed : cached;
       if (draft) applyDraftToForm(draft);
       setHasRestoredDraft(Boolean(draft));
@@ -1088,10 +1088,14 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
           return [indexed, getInitialPublishDraft(currentUser.id, key)];
         }));
         if (cancelled) return;
-        // Prefer the full IndexedDB copy for equal timestamps. Gallery length says
+        // Prefer the full IndexedDB copy over a stripped Web Storage draft. Gallery length says
         // nothing about freshness because removing a photo is a valid draft edit.
         draft = candidates.flat().filter(Boolean)
-          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+          .sort((a, b) => {
+            const strippedDiff = Number(Boolean(a._hasStrippedImages)) - Number(Boolean(b._hasStrippedImages));
+            if (strippedDiff !== 0) return strippedDiff;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          })[0];
       }
       applyDatabaseItemToForm(item);
       if (draft) applyDraftToForm(draft);
@@ -1507,8 +1511,11 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
   const validateForm = (shouldScroll = true) => {
     const errs = {};
     const validImages = (images || []).filter((img) => typeof img === 'string' && img.trim() && !img.includes('placeholder'));
+    const hasMissingRestoredPhoto = (images || []).some((img) => typeof img !== 'string' || !img.trim());
     if (validImages.length === 0) {
       errs.images = 'At least one photo is required to list your item on the marketplace.';
+    } else if (hasMissingRestoredPhoto) {
+      errs.images = 'One photo did not finish restoring after reload. Please remove the blank slot and re-add it before saving.';
     }
 
     const cleanText = (val) => String(val || '').replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '').trim();
