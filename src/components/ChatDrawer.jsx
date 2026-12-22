@@ -380,6 +380,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   // Browser History Management for Mobile Phone Back Button & Gestures
   const chatPushesRef = useRef(0);
+  const suppressHistoryCleanupRef = useRef(false);
   const isNavigatingRef = useRef(false);
   const navigatingUntilRef = useRef(0);
   const openedFromInboxRef = useRef(null);
@@ -2890,6 +2891,10 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   // Sync browser history hash with chat drawer open / conversation state
   useEffect(() => {
     if (!isChatDrawerOpen) {
+      if (suppressHistoryCleanupRef.current) {
+        suppressHistoryCleanupRef.current = false;
+        return;
+      }
       if (window.location.hash.includes('chat')) {
         const count = chatPushesRef.current;
         chatPushesRef.current = 0;
@@ -3115,6 +3120,20 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         setActiveConversationId(null);
         setActiveChatProduct(null);
         setActiveMessages([]);
+      } else if (hash === '#chat-conv') {
+        const returnConvId = window.history.state?.srmart_chat_conv_id || (() => {
+          try {
+            return sessionStorage.getItem('srmart_return_to_chat_conv') || sessionStorage.getItem('srmart_active_conv_id');
+          } catch { return null; }
+        })();
+        try {
+          sessionStorage.removeItem('srmart_return_to_chat_conv');
+          sessionStorage.removeItem('srmart_return_to_chat_product_path');
+        } catch { }
+        if (returnConvId && String(returnConvId) !== String(currentConvIdRef.current || '')) {
+          setActiveConversationId(returnConvId);
+        }
+        setIsChatDrawerOpen(true);
       } else if (hash === '#chat') {
         // User backed out of conversation or out of selected item view into main inbox / items list
         try {
@@ -4171,31 +4190,30 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   };
 
   const handleViewProduct = (productId) => {
-    const isDesktop = !isAppViewDevice() && typeof window !== 'undefined' && window.innerWidth >= 768;
-    if (isDesktop) {
-      chatPushesRef.current = 0;
-      setIsChatDrawerOpen(false);
-      if (productId) {
-        handleNav(`/product/${productId}`);
-      }
-      return;
-    }
+    if (!productId) return;
+    const productPath = `/product/${productId}`;
+    const convToRestore = currentConvId || activeConversationId || null;
 
+    // Preserve #chat-conv in the history entry underneath /product/:id so pressing Back reopens this exact conversation.
     try {
-      sessionStorage.removeItem('srmart_active_conv_id');
-      sessionStorage.removeItem('srmart_active_chat_product');
+      if (convToRestore) {
+        sessionStorage.setItem('srmart_return_to_chat_conv', String(convToRestore));
+        sessionStorage.setItem('srmart_active_conv_id', String(convToRestore));
+      }
+      sessionStorage.setItem('srmart_return_to_chat_product_path', productPath);
+      const currentUrl = window.location.pathname + window.location.search + (window.location.hash || '');
+      if (window.location.hash.includes('chat')) {
+        window.history.replaceState(
+          { ...(window.history.state || {}), srmart_chat: true, srmart_chat_conv_id: convToRestore },
+          '',
+          currentUrl
+        );
+      }
     } catch { }
-    resetConversationViewState(currentConvId);
-    chatPushesRef.current = 0;
-    setIsChatDrawerOpen(false);
-    setActiveChatProduct(null);
-    setActiveConversationId(null);
-    setSelectedItemFilter('all');
-    setActiveMessages([]);
 
-    if (productId) {
-      handleNav(`/product/${productId}`);
-    }
+    suppressHistoryCleanupRef.current = true;
+    setIsChatDrawerOpen(false);
+    handleNav(productPath);
   };
 
   return (

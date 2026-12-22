@@ -84,6 +84,12 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
     try {
+      const returnChatPath = sessionStorage.getItem('srmart_return_to_chat_product_path');
+      if (returnChatPath && returnChatPath === window.location.pathname && window.history.length > 1) {
+        sessionStorage.removeItem('srmart_return_to_chat_product_path');
+        window.history.back();
+        return;
+      }
       sessionStorage.setItem('srmart_returning_from_product', 'true');
       sessionStorage.setItem('srmart_last_exited_path', window.location.pathname);
       const isAuthPath = (p) => /^\/(login|register|signup|auth|forgot-password|reset-password)/i.test(String(p || '').split('?')[0]);
