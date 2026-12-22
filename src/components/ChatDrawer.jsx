@@ -263,14 +263,19 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     wasChatDrawerOpenRef.current = isChatDrawerOpen;
   }, [isChatDrawerOpen]);
 
-  // Clear unsent inputs on user sign out or switch
+  // Clear unsent inputs and cached conversation state on user sign out or account switch
   useEffect(() => {
-    if (!currentUser) {
-      setInputText('');
-      setShowAttachMenu(false);
-      setSelectedFile(null);
-      setImagePreviewUrl(null);
-    }
+    setInputText('');
+    setShowAttachMenu(false);
+    setSelectedFile(null);
+    setImagePreviewUrl((prevUrl) => {
+      if (prevUrl) {
+        try { URL.revokeObjectURL(prevUrl); } catch { }
+      }
+      return null;
+    });
+    lastKnownConvMapRef.current.clear();
+    pendingFilesMapRef.current.clear();
   }, [currentUser?.id]);
 
   // Start the dismissal clock only after the divider is actually visible.
@@ -885,7 +890,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
 
   useEffect(() => {
     const validId = isUUID(String(currentConvId || '')) ? String(currentConvId) : null;
-    const reqSeq = ++meetupLoadSeqRef.current;
+    meetupLoadSeqRef.current += 1;
     setIsMeetupModalOpen(false);
     setShowAttachMenu(false);
 
@@ -895,47 +900,48 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
 
     let meetupCancelled = false;
-    featureService.getMeetupForConversation(validId).then((row) => {
-      if (!meetupCancelled && reqSeq === meetupLoadSeqRef.current) {
-        setActiveMeetup(row);
-      }
-    });
-
     let meetupPollPending = false;
-    let lastMeetupPoll = Date.now();
-    const meetupPoll = setInterval(() => {
-      if (
-        meetupCancelled || meetupPollPending || Date.now() - lastMeetupPoll < (messageRealtimeHealthyRef.current ? 180000 : 16000) ||
-        !isChatDrawerOpen ||
-        (typeof document !== 'undefined' && document.visibilityState !== 'visible') ||
-        (typeof navigator !== 'undefined' && navigator.onLine === false)
-      ) {
-        return;
-      }
+    let lastMeetupPoll = 0;
+    let retryMeetup = false;
+    setActiveMeetup(null);
+    const refreshMeetup = async () => {
+      if (meetupCancelled || meetupPollPending || document.hidden || navigator.onLine === false) return;
       meetupPollPending = true;
       lastMeetupPoll = Date.now();
-      featureService.getMeetupForConversation(validId).then((row) => {
-        if (meetupCancelled || String(currentConvIdRef.current || '') !== validId) return;
-        setActiveMeetup((prev) => {
+      const revision = meetupLoadSeqRef.current;
+      try {
+        const row = await featureService.getMeetupForConversation(validId);
+        retryMeetup = false;
+        if (meetupCancelled || revision !== meetupLoadSeqRef.current) return;
+        setActiveMeetup(prev => {
           if (!prev && !row) return prev;
-          if (
-            prev &&
-            row &&
-            prev.updated_at === row.updated_at &&
-            prev.status === row.status &&
-            prev.accepted_by_buyer === row.accepted_by_buyer &&
-            prev.accepted_by_seller === row.accepted_by_seller
-          ) {
+          if (prev && row && prev.updated_at === row.updated_at && prev.status === row.status &&
+            prev.accepted_by_buyer === row.accepted_by_buyer && prev.accepted_by_seller === row.accepted_by_seller) {
             return prev;
           }
           return row || null;
         });
-      }).catch(() => { }).finally(() => { meetupPollPending = false; });
-    }, 4000);
+      } catch {
+        // Preserve the last known invite and retry on the next poll.
+        retryMeetup = true;
+      } finally {
+        meetupPollPending = false;
+      }
+    };
+    refreshMeetup();
+    const pollIfDue = () => {
+      const interval = messageRealtimeHealthyRef.current && !retryMeetup ? 180000 : 16000;
+      if (Date.now() - lastMeetupPoll >= interval) refreshMeetup();
+    };
+    const meetupPoll = setInterval(pollIfDue, 4000);
+    document.addEventListener('visibilitychange', pollIfDue);
+    window.addEventListener('online', pollIfDue);
 
     return () => {
       meetupCancelled = true;
       clearInterval(meetupPoll);
+      document.removeEventListener('visibilitychange', pollIfDue);
+      window.removeEventListener('online', pollIfDue);
     };
   }, [currentConvId, currentUser?.id, isChatDrawerOpen]);
 
@@ -954,15 +960,16 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       )
       : null);
 
-  if (matchedConv && matchedConv.id) {
+  useEffect(() => {
+    if (!matchedConv?.id) return;
     const metaOnly = { ...matchedConv, messages: [] };
     lastKnownConvMapRef.current.set(String(matchedConv.id), metaOnly);
     try {
       sessionStorage.setItem(`srmart_conv_meta_${matchedConv.id}`, JSON.stringify(metaOnly));
     } catch { }
-  }
+  }, [matchedConv]);
 
-  const cachedKnownConv = currentConvId
+  const cachedKnownConv = matchedConv || (currentConvId
     ? (lastKnownConvMapRef.current.get(String(currentConvId)) || (() => {
       try {
         const raw = sessionStorage.getItem(`srmart_conv_meta_${currentConvId}`);
@@ -971,7 +978,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         return null;
       }
     })())
-    : null;
+    : null);
 
   const isPersistedUnsent = (() => {
     try {
@@ -2373,6 +2380,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         healthy => { messageRealtimeHealthy = healthy; messageRealtimeHealthyRef.current = healthy; },
         meetupRow => {
           if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+          meetupLoadSeqRef.current += 1;
           setActiveMeetup(featureService.normalizeMeetupRow(meetupRow));
         },
         currentUser.id
@@ -2752,6 +2760,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       } else if (data.type === 'MEETUP_UPDATED') {
         const targetConvId = String(data.conversationId || '');
         if (targetConvId && currentConvId && String(currentConvId) === targetConvId) {
+          meetupLoadSeqRef.current += 1;
           setActiveMeetup(featureService.normalizeMeetupRow(data.meetup || null));
         }
       }
@@ -3536,6 +3545,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     }
 
     const activeMsgsSnapshot = activeMessages;
+    const unsendConvId = currentConvId;
     setDeletingMsgId(msgId);
     setActiveMenuMsgId(null);
 
@@ -3594,14 +3604,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               }
               : c
           );
-          try {
-            if (currentUser?.id) {
-              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
-              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
-            }
-            localStorage.setItem('srmart_conversations', JSON.stringify(next));
-            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
-          } catch (e) { }
+          chatService.setStoredConversations(currentUser?.id, next);
           return next;
         });
       } else {
@@ -3641,14 +3644,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
               }
               : c
           );
-          try {
-            if (currentUser?.id) {
-              localStorage.setItem(`srmart_conversations_${currentUser.id}`, JSON.stringify(next));
-              sessionStorage.setItem(`srmart_cached_conversations_${currentUser.id}`, JSON.stringify(next));
-            }
-            localStorage.setItem('srmart_conversations', JSON.stringify(next));
-            sessionStorage.setItem('srmart_cached_conversations', JSON.stringify(next));
-          } catch (e) { }
+          chatService.setStoredConversations(currentUser?.id, next);
           return next;
         });
       }
@@ -3661,18 +3657,20 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       console.warn('Failed to unsend message on backend:', err);
       uniqueIds.forEach((id) => deletedMsgIdsRef.current.delete(id));
       chatService.forgetUnsentMessageIds?.(uniqueIds);
-      if (targetMsg) {
-        setActiveMessages((prev) => {
-          const alreadyPresent = prev.some((m) => isSameMsg(m, targetMsg));
-          if (alreadyPresent) return prev;
-          return [...prev, targetMsg].sort((a, b) => {
-            const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
-            if (diff !== 0) return diff;
-            return (a._seq || 0) - (b._seq || 0);
+      if (String(currentConvIdRef.current || '') === String(unsendConvId || '')) {
+        if (targetMsg) {
+          setActiveMessages((prev) => {
+            const alreadyPresent = prev.some((m) => isSameMsg(m, targetMsg));
+            if (alreadyPresent) return prev;
+            return [...prev, targetMsg].sort((a, b) => {
+              const diff = getMsgTimeMs(a) - getMsgTimeMs(b);
+              if (diff !== 0) return diff;
+              return (a._seq || 0) - (b._seq || 0);
+            });
           });
-        });
-      } else {
-        setActiveMessages(activeMsgsSnapshot);
+        } else {
+          setActiveMessages(activeMsgsSnapshot);
+        }
       }
       const norm = normalizeError(err, 'chat');
       showToast(norm.message || "Couldn't unsend message right now. Please try again.");
@@ -4824,6 +4822,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
                                     currentConv?.status === 'deleted'
                                   )}
                                   onMeetupUpdated={(nextMeetup) => {
+                                    meetupLoadSeqRef.current += 1;
                                     setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
                                   }}
                                   showToast={showToast}
@@ -6368,6 +6367,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
         product={convProduct}
         currentUser={currentUser}
         onMeetupSaved={(nextMeetup) => {
+          meetupLoadSeqRef.current += 1;
           setActiveMeetup(featureService.normalizeMeetupRow(nextMeetup));
           requestAnimationFrame(() => {
             scrollContainerToElement(meetupCardRef.current, 'end', 'smooth');

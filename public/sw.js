@@ -1,4 +1,4 @@
-const CACHE_NAME = 'srmart-cache-v443';
+const CACHE_NAME = 'srmart-cache-v444';
 const IMAGE_CACHE_NAME = 'srmart-storage-images-v4';
 const NOTIF_PREFS_CACHE = 'srmart-notif-prefs';
 const NOTIF_PREFS_URL = '/__notif_prefs.json';
@@ -565,7 +565,7 @@ self.addEventListener('push', (event) => {
             includeUncontrolled: true,
           });
           const focusedClients = windowClients.filter(
-            (c) => c.focused === true || c.visibilityState === 'visible'
+            (c) => c.focused === true
           );
           if (focusedClients.length > 0) {
             focusedClients.forEach((client) => {

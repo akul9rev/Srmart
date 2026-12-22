@@ -278,6 +278,26 @@ async function activeIndexResponse(t, handlePage) {
 }
 const fakeIds = (offset, length) => Array.from({ length }, (_, i) => ({ id: String(offset + i) }));
 
+test('catalog index skips the second page at the exact limit and above the budget', async t => {
+  for (const count of [1000, 2200]) {
+    let requests = 0;
+    const response = await activeIndexResponse(t, () => {
+      requests++;
+      return Response.json(fakeIds(0, 1000), { headers: { 'Content-Range': '0-999/' + count } });
+    });
+    assert.equal(requests, 1);
+    const result = await response.json();
+    if (count === 1000) assert.equal(result.length, count);
+    else assert.deepEqual(result, { complete: false });
+  }
+});
+
+test('catalog index rejects a truncated response even below the page limit', async t => {
+  const response = await activeIndexResponse(t, () =>
+    Response.json(fakeIds(0, 20), { headers: { 'Content-Range': '0-19/300' } }));
+  assert.deepEqual(await response.json(), { complete: false });
+});
+
 test('catalog index never returns or caches the first page as a complete result after a failed second page', async t => {
   const response = await activeIndexResponse(t, offset =>
     offset === 0 ? Response.json(fakeIds(0, 1000)) : new Response(null, { status: 503 }));

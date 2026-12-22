@@ -31,9 +31,26 @@ export async function onRequest(context) {
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit') || '18', 10) || 18));
   const offset = (page - 1) * limit;
-  const category = (url.searchParams.get('category') || 'All').trim();
+  const VALID_CATEGORIES = new Set([
+    'All',
+    'Flat Deals',
+    'Lab & Uniforms',
+    'Projects',
+    'Calculators',
+    'Bike & Scooty',
+    'Furniture',
+    'Hostel Essentials',
+    'Flat Essentials',
+    'Books',
+    'Electronics',
+    'Other',
+  ]);
+  const rawCategory = (url.searchParams.get('category') || 'All').trim() || 'All';
+  const mappedCategory = ['Books & Notes', 'Textbooks & Notes'].includes(rawCategory) ? 'Books' : rawCategory;
+  const category = VALID_CATEGORIES.has(mappedCategory) ? mappedCategory : 'All';
   const searchQuery = (url.searchParams.get('searchQuery') || '').trim().slice(0, 100).toLowerCase();
-  const sortBy = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
+  const rawSort = (url.searchParams.get('sortBy') || 'recent').trim().toLowerCase();
+  const sortBy = ['price-asc', 'price-desc', 'urgent'].includes(rawSort) ? rawSort : 'recent';
   const rawStatus = (url.searchParams.get('status') || 'available').trim().toLowerCase();
   const status = ['available', 'sold', 'available,sold'].includes(rawStatus) ? rawStatus : 'available';
 
@@ -53,7 +70,7 @@ export async function onRequest(context) {
   const isDelta = Boolean(effectiveSinceTimestamp);
 
   const canonicalParams = new URLSearchParams();
-  canonicalParams.set('revision', '441');
+  canonicalParams.set('revision', sortBy === 'urgent' && !isDelta ? '444' : '441');
   if (isDelta) {
     canonicalParams.set('since', effectiveSinceTimestamp);
   } else {
@@ -100,7 +117,7 @@ export async function onRequest(context) {
     }
 
     if (category && category !== 'All') {
-      params.set('category', ['Books', 'Books & Notes', 'Textbooks & Notes'].includes(category)
+      params.set('category', category === 'Books'
         ? 'in.(Books,"Books & Notes","Textbooks & Notes")' : `eq.${category}`);
     }
 
@@ -111,7 +128,11 @@ export async function onRequest(context) {
       }
     }
 
-    if (sortBy === 'price-asc') {
+    if (sortBy === 'urgent') {
+      params.set('boosted_until', `gt.${new Date().toISOString()}`);
+      params.set('boost_tier', 'in.(urgent,spotlight_ext)');
+      params.set('order', 'boosted_until.desc,created_at.desc.nullslast,id.asc');
+    } else if (sortBy === 'price-asc') {
       params.set('order', 'price.asc.nullslast,id.asc');
     } else if (sortBy === 'price-desc') {
       params.set('order', 'price.desc.nullslast,id.asc');
@@ -151,6 +172,9 @@ export async function onRequest(context) {
     if (!originResponse.ok && originResponse.status === 400) {
       const errText = await originResponse.text().catch(() => '');
       if (/boosted_until|boost_tier/i.test(errText)) {
+        if (sortBy === 'urgent') {
+          return Response.json({ data: [], count: 0 }, { headers: { 'Cache-Control': 'no-store' } });
+        }
         params.set('select', BASE_SELECT_FIELDS);
         const retryCtrl = new AbortController();
         const retryTid = setTimeout(() => retryCtrl.abort(), 8000);

@@ -1120,6 +1120,8 @@ export const chatService = {
             )
           `)
           .eq('id', conversationId)
+          .order('sort_order', { referencedTable: 'listing.images', ascending: true })
+          .limit(2, { referencedTable: 'listing.images' })
           .maybeSingle();
 
         if (error || !data) return null;

@@ -1391,7 +1391,7 @@ export default function MySpacePage({ onNavigate, currentPath }) {
                         ownerProfile={Boolean(currentUser?.id && String(product.seller_id || product.seller?.id) === String(currentUser.id)) ? currentUser : null}
                         onToggleSave={toggleSaveProduct}
                         onOpenProfile={openUserProfileModal}
-                        priority={index < 6}
+                        priority={index < 2}
                         onNavigate={handleNav}
                       />
                     ))}

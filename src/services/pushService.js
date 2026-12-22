@@ -326,6 +326,20 @@ export function getPushSetupMessage(reason, detail) {
   return 'Notifications could not be enabled. Please try again.';
 }
 
+export async function closeAllNotifications() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.getRegistration) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg?.getNotifications) return;
+    const notifications = await reg.getNotifications();
+    if (Array.isArray(notifications)) {
+      notifications.forEach((n) => {
+        try { n?.close?.(); } catch {}
+      });
+    }
+  } catch {}
+}
+
 export async function unsubscribeFromPushNotifications(userId) {
   if (!isPushSupported()) return false;
   try {

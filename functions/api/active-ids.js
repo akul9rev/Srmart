@@ -37,7 +37,7 @@ export async function onRequest(context) {
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
-  const baseTargetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=created_at.desc,id.asc`;
+  const baseTargetUrl = `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&order=id.asc`;
 
   try {
     const fetchPage = async (offset) => {
@@ -47,6 +47,7 @@ export async function onRequest(context) {
         return await fetch(`${baseTargetUrl}&limit=1000&offset=${offset}`, {
           method: 'GET',
           headers: {
+            ...(offset === 0 ? { Prefer: 'count=exact' } : {}),
             apikey: anonKey,
             Authorization: `Bearer ${anonKey}`,
             'Content-Type': 'application/json',
@@ -75,23 +76,28 @@ export async function onRequest(context) {
       });
     }
 
+    const totalMatch = originResponse.headers.get('content-range')?.match(/\/(\d+)$/);
+    const total = totalMatch ? Number(totalMatch[1]) : null;
+    const incomplete = () => {
+      const response = Response.json({ complete: false }, {
+        headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300', 'Access-Control-Allow-Origin': '*' },
+      });
+      context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+      return request.method === 'HEAD' ? new Response(null, { headers: response.headers }) : response;
+    };
+    // Skip the second 1,000 IDs when the catalog already exceeds the index budget.
+    if (total >= 2000) return incomplete();
     let combinedData = firstData;
-    if (firstData.length === 1000) {
+    if (firstData.length === 1000 && total !== 1000) {
       const secondResponse = await fetchPage(1000);
       const secondData = secondResponse.ok ? await secondResponse.json().catch(() => null) : null;
       if (!Array.isArray(secondData)) return Response.json({ error: 'Catalog index unavailable' }, { status: 502 });
-      if (secondData.length === 1000) {
-        // Never distribute a partial list as authoritative. Large catalogs use
-        // paginated listings and deltas instead of a full list of IDs.
-        const disabled = Response.json({ complete: false }, {
-          headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300', 'Access-Control-Allow-Origin': '*' },
-        });
-        context.waitUntil(cache.put(cacheKey, disabled.clone()).catch(() => {}));
-        return request.method === 'HEAD' ? new Response(null, { headers: disabled.headers }) : disabled;
-      }
+      if (secondData.length === 1000) return incomplete();
       combinedData = [...firstData, ...secondData];
     }
     const ids = Array.from(new Set(combinedData.map((row) => String(row.id))));
+    // Row caps and changes between pages can leave a partial snapshot.
+    if (ids.length !== combinedData.length || (total !== null && ids.length !== total)) return incomplete();
 
     const response = new Response(JSON.stringify(ids), {
       status: 200,

@@ -175,12 +175,13 @@ export const listingService = {
    */
   invalidateListingCache(slugOrId = null) {
     listingsQueryCache.clear();
+    inFlightListingsRequests.clear();
+    inFlightSlugRequests.clear();
     myListingsCache.clear();
     relatedListingsCache.clear();
     feedPulseCache = null;
     feedPulseCacheTime = 0;
     this.clearMyListingsCache();
-    clearSessionQueryCache(slugOrId);
     clearSessionQueryCache();
     if (!slugOrId) {
       listingSlugCache.clear();
@@ -310,9 +311,11 @@ export const listingService = {
 
     page = Math.max(1, Math.trunc(Number(page)) || 1);
     limit = Math.min(100, Math.max(1, Math.trunc(Number(limit)) || 18));
+    if (!['price-asc', 'price-desc', 'urgent'].includes(sortBy)) sortBy = 'recent';
+    if (['Books & Notes', 'Textbooks & Notes'].includes(category)) category = 'Books';
     const cleanSearch = (searchQuery || '').trim().toLowerCase();
     const cleanStatus = Array.isArray(status) ? [...status].sort().join(',') : String(status || 'available');
-    const cacheKey = `v2|${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
+    const cacheKey = `v3|${page}|${limit}|${category}|${cleanSearch}|${sortBy}|${cleanStatus}`;
 
     // 1. Return fresh cached query result if available within TTL
     if (!bypassCache) {
@@ -332,7 +335,7 @@ export const listingService = {
       return inFlightListingsRequests.get(cacheKey);
     }
 
-    const fetchPromise = (async () => {
+    const fetchPromise = Promise.resolve().then(async () => {
       try {
         // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
         if (typeof window !== 'undefined' && typeof fetch === 'function') {
@@ -353,6 +356,7 @@ export const listingService = {
               if (edgeJson && Array.isArray(edgeJson.data)) {
                 const transformed = edgeJson.data.map((row) => listingService.transformListing(row));
                 const result = { data: transformed, count: typeof edgeJson.count === 'number' ? edgeJson.count : null };
+                if (inFlightListingsRequests.get(cacheKey) !== fetchPromise) return result;
                 setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
                 setSessionCache(cacheKey, result);
                 return result;
@@ -403,7 +407,7 @@ export const listingService = {
         const { data, error, count } = await runWithBoostColumnFallback(() => {
           let query = supabase
             .from('listings')
-            .select(withBoostColumns(LIST_FEED_FIELDS), { count: 'exact' });
+            .select(withBoostColumns(LIST_FEED_FIELDS), page === 1 ? { count: 'exact' } : {});
 
           // Status Filter (defaults to 'available' only so sold items do not inflate catalog count)
           if (status) {
@@ -434,7 +438,13 @@ export const listingService = {
           }
 
           // Apply Sorting (explicitly placing NULL prices last so null rows don't hijack top spots)
-          if (sortBy === 'price-asc') {
+          if (sortBy === 'urgent') {
+            if (!supportsBoostColumns) return { data: [], count: 0 };
+            query = query.in('boost_tier', ['urgent', 'spotlight_ext'])
+              .gt('boosted_until', new Date().toISOString())
+              .order('boosted_until', { ascending: false })
+              .order('created_at', { ascending: false, nullsFirst: false });
+          } else if (sortBy === 'price-asc') {
             query = query.order('price', { ascending: true, nullsFirst: false });
           } else if (sortBy === 'price-desc') {
             query = query.order('price', { ascending: false, nullsFirst: false });
@@ -450,13 +460,15 @@ export const listingService = {
         const transformed = (data || []).map((row) => listingService.transformListing(row));
         const result = { data: transformed, count };
 
+        if (inFlightListingsRequests.get(cacheKey) !== fetchPromise) return result;
         setBoundedCache(listingsQueryCache, cacheKey, { timestamp: Date.now(), data: result }, 50);
         setSessionCache(cacheKey, result);
         return result;
       } finally {
-        inFlightListingsRequests.delete(cacheKey);
+        // A forced refresh may already own this key.
+        if (inFlightListingsRequests.get(cacheKey) === fetchPromise) inFlightListingsRequests.delete(cacheKey);
       }
-    })();
+    });
 
     inFlightListingsRequests.set(cacheKey, fetchPromise);
     return fetchPromise;
@@ -477,8 +489,10 @@ export const listingService = {
           if (edgeRes.ok) {
             const edgeJson = await edgeRes.json();
             if (edgeJson && Array.isArray(edgeJson.data)) {
-              if (edgeJson.data.length < 100 && Date.parse(edgeJson.syncThrough) > Date.parse(sinceTimestamp)) {
-                const delta = edgeJson.data.filter(row => Date.parse(row.updated_at) > Date.parse(sinceTimestamp))
+              const syncThroughMs = Date.parse(edgeJson.syncThrough);
+              const sinceMs = Date.parse(sinceTimestamp);
+              if (edgeJson.data.length < 100 && Number.isFinite(syncThroughMs) && Number.isFinite(sinceMs) && syncThroughMs >= sinceMs) {
+                const delta = edgeJson.data.filter(row => Date.parse(row.updated_at) > sinceMs)
                   .map(row => listingService.transformListing(row));
                 return Object.assign(delta, { syncThrough: edgeJson.syncThrough });
               }
@@ -585,7 +599,7 @@ export const listingService = {
           .from('listings')
           .select('id, updated_at', { count: 'exact' })
           .eq('status', 'available')
-          .order('updated_at', { ascending: false })
+          .order('updated_at', { ascending: false }).order('id')
           .limit(1);
 
         if (error) {
@@ -641,6 +655,9 @@ export const listingService = {
    */
   clearAllCaches() {
     listingsQueryCache.clear();
+    inFlightListingsRequests.clear();
+    inFlightSlugRequests.clear();
+    inFlightMyListingsReq.clear();
     listingSlugCache.clear();
     myListingsCache.clear();
     relatedListingsCache.clear();
@@ -756,7 +773,7 @@ export const listingService = {
       } catch (e) { }
     }
 
-    const fetchPromise = (async () => {
+    const fetchPromise = Promise.resolve().then(async () => {
       try {
         const MY_LISTINGS_FIELDS = `
             id,
@@ -798,6 +815,7 @@ export const listingService = {
         if (error) throw error;
         const transformed = (data || []).map((row) => listingService.transformListing(row));
         const cacheEntry = { timestamp: Date.now(), data: transformed };
+        if (inFlightMyListingsReq.get(sellerKey) !== fetchPromise) return transformed;
         setBoundedCache(myListingsCache, sellerKey, cacheEntry, 50);
         try {
           if (typeof sessionStorage !== 'undefined') {
@@ -806,9 +824,10 @@ export const listingService = {
         } catch (e) { }
         return transformed;
       } finally {
-        inFlightMyListingsReq.delete(sellerKey);
+        // A forced refresh may already own this key.
+        if (inFlightMyListingsReq.get(sellerKey) === fetchPromise) inFlightMyListingsReq.delete(sellerKey);
       }
-    })();
+    });
 
     inFlightMyListingsReq.set(sellerKey, fetchPromise);
     return fetchPromise;
@@ -873,7 +892,7 @@ export const listingService = {
       }
     }
 
-    const fetchPromise = (async () => {
+    const fetchPromise = Promise.resolve().then(async () => {
       try {
         // ⚡ Try Cloudflare Edge Cached API first (0 Supabase PostgREST bytes!)
         if (!bypassCache && typeof window !== 'undefined' && typeof fetch === 'function') {
@@ -884,6 +903,7 @@ export const listingService = {
               const edgeData = await edgeRes.json();
               if (edgeData && (edgeData.id || edgeData.slug)) {
                 const transformed = listingService.transformListing(edgeData);
+                if (inFlightSlugRequests.get(cacheKey) !== fetchPromise) return transformed;
                 if (transformed) {
                   const cacheEntry = { data: transformed, timestamp: Date.now() };
                   setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 100);
@@ -920,7 +940,11 @@ export const listingService = {
 
         if (error) throw error;
         const transformed = data ? listingService.transformListing(data) : null;
-        if (transformed) {
+        if (inFlightSlugRequests.get(cacheKey) !== fetchPromise) return transformed;
+        if (!transformed) {
+          listingSlugCache.delete(cacheKey);
+          clearSessionQueryCache(cacheKey);
+        } else {
           const cacheEntry = { data: transformed, timestamp: Date.now() };
           setBoundedCache(listingSlugCache, cacheKey, cacheEntry, 200);
           if (transformed.id) setBoundedCache(listingSlugCache, String(transformed.id).toLowerCase(), cacheEntry, 200);
@@ -931,9 +955,10 @@ export const listingService = {
         }
         return transformed;
       } finally {
-        inFlightSlugRequests.delete(cacheKey);
+        // A forced refresh may already own this key.
+        if (inFlightSlugRequests.get(cacheKey) === fetchPromise) inFlightSlugRequests.delete(cacheKey);
       }
-    })();
+    });
 
     inFlightSlugRequests.set(cacheKey, fetchPromise);
     return fetchPromise;
@@ -1637,8 +1662,6 @@ export const listingService = {
         }
       });
       try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const activeUser = sessionData?.session?.user;
         if (activeUser?.id) {
           const targetCover = finalSpecifications.coverImage || updatedFields.coverImage;
           if (targetCover) {

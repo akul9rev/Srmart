@@ -322,3 +322,60 @@ test('recovery releases an explicit provider rate-limit rejection and keeps ambi
     mock.mock.restore();
   }
 });
+
+test('failed meetup lookup prevents overwriting an existing invite', async t => {
+  const app = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(() => app.close());
+  const { featureService } = await app.ssrLoadModule('/src/services/featureService.js');
+  const { supabase } = await app.ssrLoadModule('/src/lib/supabaseClient.js');
+  t.mock.method(supabase.auth, 'getSession', async () => ({ data: { session: { user: { id: sender } } } }));
+  let writes = 0;
+  t.mock.method(supabase, 'from', () => ({
+    select() { return this; },
+    eq() { return this; },
+    maybeSingle: async () => ({ error: { message: 'offline' } }),
+    upsert() { writes++; },
+  }));
+  const result = await featureService.proposeMeetup({
+    conversationId: id, proposerId: sender, pickupPoint: 'Arch Gate', meetupTime: 'Tomorrow at noon',
+  });
+  assert.equal(result.success, false);
+  assert.match(result.error, /check the current meetup/);
+  assert.equal(writes, 0);
+});
+
+test('equivalent browse queries share a request and stale responses cannot replace a forced refresh', async t => {
+  const app = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(() => app.close());
+  const { listingService } = await app.ssrLoadModule('/src/services/listingService.js');
+  mockWorkerGlobal(t, 'window', {});
+  let finish;
+  const first = new Promise(resolve => { finish = resolve; });
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async () => ++reads === 1 ? first : Response.json({ data: [], count: 2 }));
+  const original = listingService.getListings({ category: 'Books & Notes', sortBy: 'recommended' });
+  const same = listingService.getListings({ category: 'Books' });
+  const latest = await listingService.getListings({ category: 'Books', bypassCache: true });
+  finish(Response.json({ data: [], count: 1 }));
+  await Promise.all([original, same]);
+  assert.equal(reads, 2);
+  assert.equal(latest.count, 2);
+  assert.equal((await listingService.getListings({ category: 'Books' })).count, 2);
+  assert.equal(reads, 2);
+});
+
+test('urgent browse matches the badge tiers and stable expiry order', async t => {
+  const { onRequest } = await import('../functions/api/listings.js');
+  mockWorkerGlobal(t, 'caches', { default: { match: async () => null, put: async () => {} } });
+  let params;
+  t.mock.method(globalThis, 'fetch', async url => {
+    params = new URL(url).searchParams;
+    return Response.json([]);
+  });
+  const request = new Request('https://srmart.test/api/listings?sortBy=urgent');
+  const response = await onRequest({ env, request, waitUntil() {} });
+  assert.equal(response.status, 200);
+  assert.equal(params.get('boost_tier'), 'in.(urgent,spotlight_ext)');
+  assert.match(params.get('boosted_until'), /^gt\./);
+  assert.equal(params.get('order'), 'boosted_until.desc,created_at.desc.nullslast,id.asc');
+});

@@ -45,8 +45,8 @@ export async function onRequest(context) {
     });
   }
 
+  // Only explicit no-cache header (used by authenticated/app evictions) bypasses Edge cache.
   const bypassCache =
-    url.searchParams.has('t') ||
     (request.headers.get('Cache-Control') || '').toLowerCase().includes('no-cache');
   const canonicalUrl = `${url.origin}/api/listing/${encodeURIComponent(cleanSlug.toLowerCase())}`;
   const cache = caches.default;

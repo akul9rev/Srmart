@@ -289,12 +289,15 @@ export default function BoostListingModal({
           else if (stage === 'verifying') setPhase('verifying');
         },
         onSuccess: (payload, proof) => {
-          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;
+          const resolvedPlan = BOOST_PLANS[payload?.boostTier || selectedPlan.id] || selectedPlan;
+          if (!isMountedRef.current || activeSessionRef.current !== sessionToken) {
+            onBoostSuccess?.(payload, resolvedPlan);
+            return;
+          }
           clearTimer();
           submittingRef.current = false;
           setCanForceCancel(false);
           setPendingVerification(null);
-          const resolvedPlan = BOOST_PLANS[payload?.boostTier || selectedPlan.id] || selectedPlan;
           setActivatedResult({
             plan: resolvedPlan,
             boostedUntil: payload?.boostedUntil || null,

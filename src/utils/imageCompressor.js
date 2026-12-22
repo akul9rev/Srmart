@@ -22,17 +22,21 @@ export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSi
     let objectUrl = null;
     let timeoutId = null;
 
-    const cleanup = () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-        timeoutId = null;
-      }
+    const revokeObjectUrl = () => {
       if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
         try {
           URL.revokeObjectURL(objectUrl);
         } catch (e) {}
         objectUrl = null;
       }
+    };
+
+    const cleanup = () => {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      revokeObjectUrl();
     };
 
     const fail = (message) => {
@@ -58,7 +62,7 @@ export async function compressImage(file, maxWidth = 1600, quality = 0.85, maxSi
 
       img.onload = () => {
         try {
-          cleanup();
+          revokeObjectUrl();
           let width = img.naturalWidth || img.width;
           let height = img.naturalHeight || img.height;
 

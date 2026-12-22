@@ -92,8 +92,7 @@ export const featureService = {
       .eq('conversation_id', conversationId)
       .maybeSingle();
     if (error) {
-      console.warn('[FEATURES] getMeetupForConversation error:', error.message || error);
-      return null;
+      throw new Error('Could not check the current meetup. Please try again.');
     }
     return this.normalizeMeetupRow(data);
   },

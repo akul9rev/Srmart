@@ -120,7 +120,6 @@ export const savedService = {
 
       (data || []).forEach((item) => {
         if (!item.listing) {
-          validIds.push(item.listing_id);
           return;
         }
         const l = item.listing;
@@ -212,6 +211,7 @@ export const savedService = {
               condition,
               short_description,
               cover_image_url,
+              card_thumbnail:specifications->coverViewImages->>cardThumbnail,
               pickup_location,
               negotiable,
               status,

@@ -193,7 +193,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
         if (typeof sessionStorage !== 'undefined' && typeof window !== 'undefined' && window.location.pathname !== '/publish') {
           sessionStorage.removeItem(publishedSessionKey);
         }
-      } catch {}
+      } catch { }
     };
   }, [publishedSessionKey]);
   const setPublishedItem = (updater) => {
@@ -207,7 +207,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             sessionStorage.removeItem(publishedSessionKey);
           }
         }
-      } catch {}
+      } catch { }
       return next;
     });
   };
@@ -406,7 +406,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     if (d.coverViewImages && typeof d.coverViewImages === 'object') {
       const cleanCoverViews = {};
       Object.entries(d.coverViewImages).forEach(([k, v]) => {
-        if (v && typeof v === 'string' && !v.includes('placeholder')) {
+        if (/^\d+$/.test(k) && v && typeof v === 'string' && !v.includes('placeholder')) {
           cleanCoverViews[k] = v;
         }
       });
@@ -443,7 +443,7 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
     const cleanCoverViews = {};
     if (specs.coverViewImages && typeof specs.coverViewImages === 'object') {
       Object.entries(specs.coverViewImages).forEach(([k, v]) => {
-        if (v && typeof v === 'string' && !v.includes('placeholder')) {
+        if (/^\d+$/.test(k) && v && typeof v === 'string' && !v.includes('placeholder')) {
           cleanCoverViews[k] = v;
         }
       });
@@ -2086,11 +2086,10 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
                   <button
                     type="button"
                     onClick={() => setBoostPublishedModalOpen(true)}
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 border ${
-                      activeBoost.isActive
-                        ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
-                        : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
-                    }`}
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-2 border ${activeBoost.isActive
+                      ? 'bg-[#70D100]/15 hover:bg-[#70D100]/25 text-[#70D100] border-[#70D100]/40'
+                      : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+                      }`}
                   >
                     <span>⚡</span>
                     <span>

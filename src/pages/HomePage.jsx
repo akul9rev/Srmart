@@ -281,7 +281,12 @@ export default function HomePage({ onNavigate, scrollToSection }) {
   useEffect(() => {
     if (!visibilityKey) return;
     const controller = new AbortController();
+    let verifying = false;
+    let lastCheckedAt = 0;
     const verify = async () => {
+      if (verifying || document.hidden || controller.signal.aborted) return;
+      verifying = true;
+      lastCheckedAt = Date.now();
       try {
         const res = await fetch(`/api/listing-visibility?ids=${visibilityKey}`, { signal: controller.signal });
         if (!res.ok) throw new Error('Could not check listing availability.');
@@ -292,10 +297,14 @@ export default function HomePage({ onNavigate, scrollToSection }) {
         setDealVisibility({ key: visibilityKey, available, failed: false });
       } catch {
         if (!controller.signal.aborted) setDealVisibility(previous => ({ ...previous, key: visibilityKey, failed: true }));
+      } finally {
+        verifying = false;
       }
     };
     verify();
-    const onVisible = () => { if (document.visibilityState === 'visible') verify(); };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastCheckedAt >= 60000) verify();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       controller.abort();

@@ -46,16 +46,12 @@ export async function onRequest(context) {
   }
 
   // Strictly enforce that the proxy ONLY handles public listing-images objects
-  const isAllowedListingPath = 
+  const isAllowedListingPath =
     decodedPath.startsWith('/storage/v1/object/public/listing-images/') ||
     decodedPath.startsWith('/storage/v1/render/image/public/listing-images/');
 
   if (!isAllowedListingPath) {
     return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
-  }
-
-  if (/\/listing-images\/[0-9a-f-]{36}\/chat(?:\/|$)/i.test(decodedPath.replace(/\/{2,}/g, '/'))) {
-    return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
   // Derive target Supabase storage URL & canonicalize query string to prevent cache-busting egress drain
@@ -97,12 +93,12 @@ export async function onRequest(context) {
         ? response
         : new Response(null, { status: response.status, headers: response.headers });
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Fetch from Supabase Storage origin
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
     let originResponse;
     try {
       originResponse = await fetch(targetUrl, {
@@ -117,15 +113,36 @@ export async function onRequest(context) {
     }
 
     if (!originResponse.ok) {
-      if (isRenderPath || originResponse.status === 429 || originResponse.status >= 500) {
+      if (isRenderPath) {
         originResponse.body?.cancel?.().catch(() => {});
-        const fallback = isRenderPath
-          ? `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}`
-          : targetUrl;
+        const fallback = `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}`;
         return new Response(null, { status: 302, headers: { Location: fallback, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+      }
+      if (originResponse.status === 429 || originResponse.status >= 500) {
+        originResponse.body?.cancel?.().catch(() => {});
+        return new Response('Storage temporarily unavailable', {
+          status: 503,
+          headers: {
+            'Retry-After': '5',
+            'Cache-Control': 'no-store',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
       }
       const errHeaders = new Headers(originResponse.headers);
       errHeaders.set('Access-Control-Allow-Origin', '*');
+      if (originResponse.status === 404) {
+        errHeaders.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+        const notFoundRes = new Response(originResponse.body, {
+          status: 404,
+          statusText: originResponse.statusText,
+          headers: errHeaders,
+        });
+        if (request.method === 'GET') {
+          context.waitUntil(cache.put(cacheKey, notFoundRes.clone()).catch(() => {}));
+        }
+        return notFoundRes;
+      }
       return new Response(originResponse.body, {
         status: originResponse.status,
         statusText: originResponse.statusText,
@@ -136,7 +153,7 @@ export async function onRequest(context) {
     // Only proxy safe raster image responses
     const originType = (originResponse.headers.get('content-type') || '').toLowerCase();
     if (!originType || !originType.startsWith('image/') || originType.includes('svg')) {
-      originResponse.body?.cancel?.().catch(() => {});
+      originResponse.body?.cancel?.().catch(() => { });
       return new Response('Forbidden media type', { status: 403 });
     }
 
@@ -158,7 +175,7 @@ export async function onRequest(context) {
 
     // Store in Cloudflare Edge Cache asynchronously (GET and 200 OK only)
     if (isGet && response.status === 200 && context.waitUntil) {
-      context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+      context.waitUntil(cache.put(cacheKey, response.clone()).catch(() => { }));
     }
 
     return response;
@@ -167,8 +184,7 @@ export async function onRequest(context) {
     return new Response(null, {
       status: 302,
       headers: {
-        Location: isRenderPath ? `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}` : targetUrl,
-        'Cache-Control': 'no-store',
+        Location: targetUrl,
         'Access-Control-Allow-Origin': '*',
       },
     });

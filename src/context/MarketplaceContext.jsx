@@ -10,7 +10,7 @@ import { savedService } from '../services/savedService';
 import { chatService } from '../services/chatService';
 import { notificationService } from '../services/notificationService';
 import { notifyModeration } from '../services/moderationAlert';
-import { sendChatPushAlert, unsubscribeFromPushNotifications } from '../services/pushService';
+import { sendChatPushAlert, unsubscribeFromPushNotifications, closeAllNotifications } from '../services/pushService';
 import { generateUUID } from '../utils/uuid';
 import { logger } from '../utils/logger';
 import { normalizeError } from '../utils/errorHandler';
@@ -31,7 +31,6 @@ const MarketplaceContext = createContext();
 
 const PRODUCTS_STORAGE_KEY = 'srmart_local_published_products';
 const PROFILES_CACHE_KEY = 'srmart_profiles_cache';
-const listingCache = new Map();
 
 export const saveProductsToLocalStorage = (productsList) => {
   if (!Array.isArray(productsList)) return;
@@ -240,7 +239,9 @@ export function MarketplaceProvider({ children }) {
   const updateFeedPulseBaseline = (productList, count = null) => {
     if (!Array.isArray(productList) || productList.length === 0) return;
     try {
-      const sorted = [...productList].sort((a, b) => {
+      const availableList = productList.filter((p) => p && p.status === 'available' && !p.isDeleted);
+      const source = availableList.length > 0 ? availableList : productList;
+      const sorted = [...source].sort((a, b) => {
         const ta = new Date(a.updated_at || a.created_at || 0).getTime();
         const tb = new Date(b.updated_at || b.created_at || 0).getTime();
         return tb - ta;
@@ -249,7 +250,7 @@ export function MarketplaceProvider({ children }) {
       if (latest) {
         feedPulseRef.current = {
           v: latest.updated_at || latest.created_at || '',
-          c: count !== null && count !== undefined ? count : (totalListingsCountRef.current || productList.length),
+          c: count !== null && count !== undefined ? count : (totalListingsCountRef.current || source.length),
           head: String(latest.id || ''),
         };
       }
@@ -912,6 +913,7 @@ export function MarketplaceProvider({ children }) {
           };
           setProducts((prev) => prev.map(patchStatus));
           setSessionFeedProducts((prev) => (Array.isArray(prev) ? prev.map(patchStatus) : prev));
+          refreshConvsDebouncedRef.current?.(true);
         }
       }
     };
@@ -1443,6 +1445,14 @@ export function MarketplaceProvider({ children }) {
       localStorage.removeItem('srmart_saved_product_ids');
       localStorage.removeItem('srmart_notifications');
       localStorage.removeItem('srmart_conversations');
+      localStorage.removeItem('srmart_chat_draft_last_key');
+      localStorage.removeItem('srmart_unsent_message_ids');
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('srmart_chat_draft_') || k.startsWith('srmart_last_read_timestamps_'))) {
+          localStorage.removeItem(k);
+        }
+      }
       if (prevUserId) {
         localStorage.removeItem(`srmart_conversations_${prevUserId}`);
         localStorage.removeItem(`srmart_convs_synced_${prevUserId}`);
@@ -1456,6 +1466,12 @@ export function MarketplaceProvider({ children }) {
       sessionStorage.removeItem('srmart_cached_conversations');
       sessionStorage.removeItem('srmart_active_conv_id');
       sessionStorage.removeItem('srmart_active_chat_product');
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && (k.startsWith('srmart_conv_meta_') || k.startsWith('srmart_conv_messages_') || k.startsWith('srmart_msgs_'))) {
+          sessionStorage.removeItem(k);
+        }
+      }
       if (prevUserId) {
         sessionStorage.removeItem(`srmart_cached_conversations_${prevUserId}`);
       }
@@ -1950,7 +1966,6 @@ export function MarketplaceProvider({ children }) {
           updateTotalListingsCount((prev) => Math.max(0, prev - 1));
         }
         markListingAsDeletedLocal(data.listingId);
-        listingCache.delete(data.listingId);
         setProducts((prev) => {
           const next = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
           saveProductsToLocalStorage(next);
@@ -2794,20 +2809,19 @@ export function MarketplaceProvider({ children }) {
             const deltaResult = earlyCatalog?.deltaResult ?? null;
             const earlyListingsRes = earlyCatalog?.earlyListingsRes ?? null;
 
-            if (Array.isArray(activeIds) && activeIds.length > 0) {
+            const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
+            if (Array.isArray(activeIds)) {
               updateTotalListingsCount(activeIds.length);
               setHasMoreListings(activeIds.length > Math.max(18, (products || []).length));
               activeIds.forEach((id) => unmarkListingAsDeletedLocal(id));
               (products || []).forEach((p) => {
-                if (p && activeIds.includes(p.id)) {
+                if (p && activeIdSet.has(String(p.id))) {
                   if (p.id) unmarkListingAsDeletedLocal(p.id);
                   if (p.slug) unmarkListingAsDeletedLocal(p.slug);
                 }
               });
             }
 
-            const localIdSet = new Set((products || []).map((p) => String(p.id)));
-            const activeIdSet = new Set(Array.isArray(activeIds) ? activeIds.map(String) : []);
             const isMissingActiveItems = !hasCachedProducts || !Array.isArray(deltaResult);
 
             if (isMissingActiveItems) {
@@ -2904,7 +2918,7 @@ export function MarketplaceProvider({ children }) {
                 });
 
                 // Prune deleted listings
-                if (activeIdSet.size > 0) {
+                if (Array.isArray(activeIds)) {
                   for (const [id, item] of map.entries()) {
                     const isOwner = Boolean(
                       (session?.user?.id && String(item?.seller_id) === String(session.user.id)) ||
@@ -3172,6 +3186,7 @@ export function MarketplaceProvider({ children }) {
               // Account switch detected! Clear previous user's scoped state and cache immediately.
               const prevUid = lastSyncedUserRef.current;
               clearAccountScopedState(prevUid, session.user.id);
+              void closeAllNotifications();
               // Only local unsubscribe is safe here because the session JWT already switched to User B.
               if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
                 navigator.serviceWorker.getRegistration('/').then((reg) => reg?.pushManager?.getSubscription()).then((sub) => sub?.unsubscribe?.()).catch(() => {});
@@ -3189,8 +3204,11 @@ export function MarketplaceProvider({ children }) {
           const prevUserId = lastSyncedUserRef.current;
           const isIntentional = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('srmart_intentional_signout') === 'true';
           lastSyncedUserRef.current = null;
-          if (!isIntentional && typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
-            navigator.serviceWorker.getRegistration('/').then((reg) => reg?.pushManager?.getSubscription()).then((sub) => sub?.unsubscribe?.()).catch(() => {});
+          if (!isIntentional) {
+            void closeAllNotifications();
+            if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
+              navigator.serviceWorker.getRegistration('/').then((reg) => reg?.pushManager?.getSubscription()).then((sub) => sub?.unsubscribe?.()).catch(() => {});
+            }
           }
           clearAccountScopedState(prevUserId);
           setCurrentUser(null);
@@ -3419,9 +3437,6 @@ export function MarketplaceProvider({ children }) {
                     return next;
                   });
 
-                  listingCache.set(freshListing.id, freshListing);
-                  if (freshListing.slug) listingCache.set(freshListing.slug, freshListing);
-
                   broadcastListingsChange({ action: 'INSERT', listing: freshListing });
                   try {
                     window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: freshListing } }));
@@ -3463,7 +3478,8 @@ export function MarketplaceProvider({ children }) {
                   return next;
                 });
 
-                if (currentUser?.id) {
+                const wasSavedLocally = (savedProductIdsRef.current || []).some((id) => String(id).toLowerCase() === String(updatedId).toLowerCase());
+                if (currentUser?.id && wasSavedLocally) {
                   supabase
                     .from('saved_items')
                     .delete()
@@ -3506,7 +3522,6 @@ export function MarketplaceProvider({ children }) {
                     if ((updatedStatus === 'available' || updatedStatus === 'sold') && newRow.title && newRow.price !== undefined) {
                       const transformed = listingService.transformListing(newRow);
                       mergedProductForBroadcast = transformed;
-                      listingCache.set(transformed.id, transformed);
                       const next = [transformed, ...prev];
                       saveProductsToLocalStorage(next);
                       return next;
@@ -3542,16 +3557,7 @@ export function MarketplaceProvider({ children }) {
                       nextSpecs?.user_edited_at ||
                       nextSpecs?.is_edited === true
                     );
-                    const nextIsEdited = isSoldOrArchived
-                      ? false
-                      : (hasExplicitEditFlag || Boolean(
-                        !nextBoostUntil &&
-                        !nextBoostTier &&
-                        nextSpecs?.user_edited !== false &&
-                        nextUpdatedAt &&
-                        nextCreatedAt &&
-                        (new Date(nextUpdatedAt).getTime() - new Date(nextCreatedAt).getTime() > 60000)
-                      ));
+                    const nextIsEdited = isSoldOrArchived ? false : hasExplicitEditFlag;
                     let nextLastUpdated = null;
                     if (!isSoldOrArchived && nextIsEdited) {
                       const editDateRaw = nextSpecs?.user_edited_at || nextSpecs?.edited_at || nextUpdatedAt;
@@ -3598,8 +3604,6 @@ export function MarketplaceProvider({ children }) {
                 });
 
                 if (mergedProductForBroadcast) {
-                  listingCache.set(mergedProductForBroadcast.id, mergedProductForBroadcast);
-                  if (mergedProductForBroadcast.slug) listingCache.set(mergedProductForBroadcast.slug, mergedProductForBroadcast);
                   broadcastListingsChange({ action: 'UPDATE', listing: mergedProductForBroadcast });
                   try {
                     window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: mergedProductForBroadcast } }));
@@ -3637,22 +3641,25 @@ export function MarketplaceProvider({ children }) {
                   let currentCover = p.coverImage || p.cover_image_url || null;
 
                   if (eventType === 'INSERT' && newImg?.image_url) {
+                    const optimizedUrl = getOptimizedImageUrl(newImg.image_url);
                     const isCover = newImg.sort_order === 0;
                     if (isCover) {
-                      currentCover = newImg.image_url;
-                      currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
-                    } else if (!currentImages.includes(newImg.image_url)) {
-                      currentImages.push(newImg.image_url);
+                      currentCover = optimizedUrl;
+                      currentImages = [optimizedUrl, ...currentImages.filter((u) => u !== optimizedUrl)];
+                    } else if (!currentImages.includes(optimizedUrl)) {
+                      currentImages.push(optimizedUrl);
                     }
                   } else if (eventType === 'DELETE' && oldImg?.image_url) {
-                    currentImages = currentImages.filter((u) => u !== oldImg.image_url);
-                    if (currentCover === oldImg.image_url) {
+                    const optimizedOldUrl = getOptimizedImageUrl(oldImg.image_url);
+                    currentImages = currentImages.filter((u) => u !== oldImg.image_url && u !== optimizedOldUrl);
+                    if (currentCover === oldImg.image_url || currentCover === optimizedOldUrl) {
                       currentCover = currentImages[0] || null;
                     }
                   } else if (eventType === 'UPDATE' && newImg?.image_url) {
+                    const optimizedUrl = getOptimizedImageUrl(newImg.image_url);
                     if (newImg.sort_order === 0) {
-                      currentCover = newImg.image_url;
-                      currentImages = [newImg.image_url, ...currentImages.filter((u) => u !== newImg.image_url)];
+                      currentCover = optimizedUrl;
+                      currentImages = [optimizedUrl, ...currentImages.filter((u) => u !== optimizedUrl)];
                     }
                   }
 
@@ -3672,7 +3679,6 @@ export function MarketplaceProvider({ children }) {
               });
 
               if (updatedListingForBroadcast) {
-                listingCache.set(updatedListingForBroadcast.id, updatedListingForBroadcast);
                 broadcastListingsChange({ action: 'UPDATE', listing: updatedListingForBroadcast });
                 try {
                   window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'UPDATE', listing: updatedListingForBroadcast } }));
@@ -3685,7 +3691,7 @@ export function MarketplaceProvider({ children }) {
         )
         .on(
           'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'profiles' },
+          { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentUser.id}` },
           (payload) => {
             const updated = payload?.new;
             if (!updated?.id) return;
@@ -3722,7 +3728,6 @@ export function MarketplaceProvider({ children }) {
               if (existingItem?.status === 'available') {
                 updateTotalListingsCount((prev) => Math.max(0, prev - 1));
               }
-              listingCache.delete(data.listingId);
               setProducts((prev) => {
                 const filtered = prev.filter((p) => p.id !== data.listingId && p.slug !== data.listingId);
                 saveProductsToLocalStorage(filtered);
@@ -3852,6 +3857,7 @@ export function MarketplaceProvider({ children }) {
     window.addEventListener('srmart_route_change', handleRouteSwitch);
 
     let lastFocusSyncTime = 0;
+    let lastPulseCheckTime = 0;
     const handleVisibility = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
@@ -3866,6 +3872,7 @@ export function MarketplaceProvider({ children }) {
         const staleThreshold = isSubscribed ? 180000 : 60000;
         if (hiddenDuration > staleThreshold || !isSubscribed) {
           lastFocusSyncTime = Date.now();
+          lastPulseCheckTime = lastFocusSyncTime;
           listingService.getFeedPulse().then((pulse) => {
             if (!pulse) {
               refreshListings(true).catch(() => { });
@@ -3899,6 +3906,7 @@ export function MarketplaceProvider({ children }) {
         const focusThreshold = isSubscribed ? 180000 : 60000;
         if (now - lastFocusSyncTime > focusThreshold) {
           lastFocusSyncTime = now;
+          lastPulseCheckTime = now;
           listingService.getFeedPulse().then((pulse) => {
             if (!pulse) return;
             const currentLocal = feedPulseRef.current;
@@ -3926,7 +3934,6 @@ export function MarketplaceProvider({ children }) {
     // - Only runs on / and /browse to protect Cloudflare's 100k/day free Function quota
     // - Healthy WebSocket: 180s background safety check
     // - Disconnected WebSocket (>200 free tier users or mobile network drops): 45s pulse check
-    let lastPulseCheckTime = 0;
     const heartbeatTimer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -3935,6 +3942,7 @@ export function MarketplaceProvider({ children }) {
       const pulseThreshold = isSubscribed || !realtimeDemanded() ? 180000 : 45000;
       if (now - lastPulseCheckTime < pulseThreshold) return;
       lastPulseCheckTime = now;
+      lastFocusSyncTime = now;
 
       try {
         const pulse = await listingService.getFeedPulse();
@@ -6175,7 +6183,6 @@ export function MarketplaceProvider({ children }) {
         const latestUser = currentUserRef.current || null;
         const latestSavedIds = savedProductIdsRef.current || [];
         if (!silent && latestProducts.length === 0) setLoading(true);
-        currentPageRef.current = 1;
 
         // ⚡ High-efficiency Delta Sync: only during silent background heartbeats when cache is valid
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
@@ -6187,7 +6194,7 @@ export function MarketplaceProvider({ children }) {
         if (silent && !bypassCache && hasCachedProducts && lastSyncIso && isSyncValid) {
           // Query delta listings first (transfers only items created or updated since last visit; 20 bytes if nothing changed)
           const delta = await listingService.getDeltaListings(lastSyncIso);
-          if ((Array.isArray(delta) && delta.length > 0) || !totalListingsCount) {
+          if (Array.isArray(delta) && (delta.length > 0 || !totalListingsCountRef.current || feedPulseRef.current.c !== totalListingsCountRef.current)) {
             activeIds = await listingService.getActiveListingIds();
           }
 
@@ -6235,7 +6242,7 @@ export function MarketplaceProvider({ children }) {
               });
 
               // Prune deleted listings using activeIds (respecting Edge Cache latency for newly created listings)
-              if (Array.isArray(activeIds) && activeIds.length > 0) {
+              if (Array.isArray(activeIds)) {
                 const activeIdSet = new Set(activeIds.map(String));
                 for (const [id, item] of map.entries()) {
                   const isOwner = Boolean(
@@ -6277,6 +6284,7 @@ export function MarketplaceProvider({ children }) {
           bypassCache
         });
         if (fetchErr) throw fetchErr;
+        currentPageRef.current = 1;
         const nextSyncIso = new Date(now).toISOString();
         try {
           localStorage.setItem('srmart_last_sync_iso', nextSyncIso);
@@ -6373,7 +6381,17 @@ export function MarketplaceProvider({ children }) {
                     const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
                     if (!isOwner) {
                       map.delete(String(d.id));
+                    } else {
+                      const existing = map.get(String(d.id)) || {};
+                      map.set(String(d.id), { ...existing, ...d });
                     }
+                    try {
+                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', {
+                        detail: d.status === 'sold'
+                          ? { action: 'STATUS', listingId: d.id, status: 'sold', listing: d }
+                          : { action: 'DELETE', listingId: d.id },
+                      }));
+                    } catch (e) { }
                   }
                 }
               });
@@ -6681,6 +6699,8 @@ export function MarketplaceProvider({ children }) {
               return {
                 ...p,
                 status: previousStatus,
+                sold_at: target?.sold_at ?? null,
+                auto_delete_at: target?.auto_delete_at ?? null,
               };
             }
             return p;
@@ -6952,8 +6972,6 @@ export function MarketplaceProvider({ children }) {
     }
 
     // 1. Optimistically purge from local state and local storage
-    listingCache.delete(targetId);
-    if (targetSlug) listingCache.delete(targetSlug);
     savedService.clearCache?.(currentUser?.id);
     if (target?.status === 'available') {
       updateTotalListingsCount((prev) => Math.max(0, prev - 1));
@@ -7028,6 +7046,9 @@ export function MarketplaceProvider({ children }) {
         // Rollback state if DB delete fails
         unmarkListingAsDeletedLocal(targetId);
         if (targetSlug) unmarkListingAsDeletedLocal(targetSlug);
+        if (target?.status === 'available') {
+          updateTotalListingsCount((prev) => prev + 1);
+        }
         setProducts(previousProducts);
         setSessionFeedProducts(previousSessionFeed);
         setSavedProductIds(previousSaved);
@@ -7783,11 +7804,13 @@ export function MarketplaceProvider({ children }) {
   const activeCategoryReqRef = useRef(0);
   const activeSearchReqRef = useRef(0);
 
+  const hasServerSearch = (searchQuery || '').trim().length >= 2;
   // Reset pagination & perform deep category fetch across full database when category changes
   useEffect(() => {
     currentPageRef.current = 1;
     setHasMoreListings(true);
 
+    const reqId = ++activeCategoryReqRef.current;
     if (!isSupabaseConfigured || !selectedCategory || selectedCategory === 'All') return;
     const curProducts = productsRef.current;
     const curTotal = totalListingsCountRef.current;
@@ -7799,7 +7822,7 @@ export function MarketplaceProvider({ children }) {
       return;
     }
 
-    const reqId = ++activeCategoryReqRef.current;
+    if (hasServerSearch) return;
     const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
 
     listingService.getListings({
@@ -7808,9 +7831,9 @@ export function MarketplaceProvider({ children }) {
       page: 1,
       sortBy: activeSort,
       status: 'available',
-    }).then(({ data: catListings }) => {
+    }).then(({ data: catListings, count }) => {
       if (reqId !== activeCategoryReqRef.current || !Array.isArray(catListings)) return;
-      if (catListings.length < 18) {
+      if (catListings.length < 18 || count === catListings.length) {
         setHasMoreListings(false);
       }
       if (catListings.length === 0) return;
@@ -7825,10 +7848,11 @@ export function MarketplaceProvider({ children }) {
     }).catch((err) => {
       console.debug('Category fetch notice:', err);
     });
-  }, [selectedCategory, isSupabaseConfigured]);
+  }, [selectedCategory, isSupabaseConfigured, hasServerSearch]);
 
   // Deep Server Search Fallback: Searches full database beyond local memory without lagging typing
   useEffect(() => {
+    const reqId = ++activeSearchReqRef.current;
     const trimmed = (searchQuery || '').trim();
     if (!trimmed || trimmed.length < 2 || !isSupabaseConfigured) {
       setIsDeepSearching(false);
@@ -7858,12 +7882,11 @@ export function MarketplaceProvider({ children }) {
     setHasMoreListings(true);
     setBrowseActionError(null);
     setIsDeepSearching(true);
-    const reqId = ++activeSearchReqRef.current;
 
     const timer = setTimeout(async () => {
       try {
         const activeSort = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
-        const { data: serverMatches, error: searchErr } = await listingService.getListings({
+        const { data: serverMatches, count, error: searchErr } = await listingService.getListings({
           searchQuery: trimmed,
           category: selectedCategory,
           sortBy: activeSort,
@@ -7876,9 +7899,7 @@ export function MarketplaceProvider({ children }) {
 
         setBrowseActionError(null);
         if (Array.isArray(serverMatches)) {
-          if (serverMatches.length < 18) {
-            setHasMoreListings(false);
-          }
+          setHasMoreListings(typeof count === 'number' ? count > serverMatches.length : serverMatches.length === 18);
           if (serverMatches.length > 0) {
             setProducts((prev) => {
               const existingIds = new Set(prev.map((p) => String(p.id)));
@@ -7921,12 +7942,12 @@ export function MarketplaceProvider({ children }) {
   const fetchSortedListings = useCallback(async (sortByValue, categoryValue) => {
     if (!isSupabaseConfigured) return;
     const reqId = ++sortedFetchReqRef.current;
+    const activeSearch = (searchQueryRef.current || '').trim();
     try {
       currentPageRef.current = 1;
-      const activeSearch = (searchQueryRef.current || '').trim();
       const activeCategory = categoryValue || selectedCategoryRef.current;
       const activeSort = sortByValue || 'recommended';
-      const isMainFeed = (!activeCategory || activeCategory === 'All') && !activeSearch;
+      const isMainFeed = activeSort !== 'urgent' && (!activeCategory || activeCategory === 'All') && !activeSearch;
 
       // MAXIMUM EGRESS CONSERVATION: If all catalog items are already loaded in memory (e.g. <= 100 items),
       // client-side sort handles it instantly in 0ms with 0 bytes of network egress!
@@ -7961,7 +7982,7 @@ export function MarketplaceProvider({ children }) {
       });
       if (sortErr) throw sortErr;
 
-      if (reqId !== sortedFetchReqRef.current) return;
+      if (reqId !== sortedFetchReqRef.current || activeSearch !== (searchQueryRef.current || '').trim()) return;
       setBrowseActionError(null);
 
       if (Array.isArray(sortedData)) {
@@ -7992,6 +8013,7 @@ export function MarketplaceProvider({ children }) {
         });
       }
     } catch (err) {
+      if (reqId !== sortedFetchReqRef.current || activeSearch !== (searchQueryRef.current || '').trim()) return;
       console.warn('Error fetching server sorted listings:', err);
       const norm = normalizeError(err, 'listing');
       setBrowseActionError(norm.message);
@@ -8007,13 +8029,17 @@ export function MarketplaceProvider({ children }) {
       showToast({ type: 'error', title: "You're offline", message: msg });
       return false;
     }
+    const sortId = sortedFetchReqRef.current;
+    const searchId = activeSearchReqRef.current;
+    const stale = () => sortId !== sortedFetchReqRef.current || searchId !== activeSearchReqRef.current ||
+      selectedCategory !== selectedCategoryRef.current || searchQuery !== searchQueryRef.current;
     try {
       setIsLoadingMore(true);
       setBrowseActionError(null);
       const nextPage = currentPageRef.current + 1;
       const activeSort = options?.sortBy || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('srmart_sort_by') : null) || 'recent';
       const activeSearch = (searchQuery || '').trim();
-      const isMainFeed = (!selectedCategory || selectedCategory === 'All') && !activeSearch;
+      const isMainFeed = activeSort !== 'urgent' && (!selectedCategory || selectedCategory === 'All') && !activeSearch;
       const { data: moreListings, count, error: loadErr } = await listingService.getListings({
         page: nextPage,
         limit: 18,
@@ -8022,6 +8048,7 @@ export function MarketplaceProvider({ children }) {
         searchQuery: activeSearch,
         status: 'available',
       });
+      if (stale()) return false;
       if (loadErr) throw loadErr;
 
       if (isMainFeed && typeof count === 'number' && count >= 0) {
@@ -8030,7 +8057,6 @@ export function MarketplaceProvider({ children }) {
 
       if (Array.isArray(moreListings) && moreListings.length > 0) {
         currentPageRef.current = nextPage;
-        let totalMergedCount = 0;
         setSessionFeedProducts((prev) => {
           const existingIds = new Set((prev || []).map((p) => String(p.id)));
           const toAdd = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
@@ -8040,34 +8066,22 @@ export function MarketplaceProvider({ children }) {
           const existingIds = new Set(prev.map((p) => String(p.id)));
           const newItems = moreListings.filter((m) => m && m.id && !existingIds.has(String(m.id)));
           if (newItems.length === 0) {
-            totalMergedCount = prev.length;
             return prev;
           }
           const merged = [...prev, ...newItems];
-          totalMergedCount = merged.length;
           saveProductsToLocalStorage(merged);
-          updateFeedPulseBaseline(merged, count);
+          if (isMainFeed) updateFeedPulseBaseline(merged, count);
           return merged;
         });
         if (moreListings.length < 18 || (typeof count === 'number' && nextPage * 18 >= count)) {
           setHasMoreListings(false);
-          if (isMainFeed && totalMergedCount > 0) {
-            updateTotalListingsCount(totalMergedCount);
-          }
         }
       } else {
         setHasMoreListings(false);
-        if (isMainFeed) {
-          setProducts((prev) => {
-            if (prev.length > 0) {
-              updateTotalListingsCount(prev.length);
-            }
-            return prev;
-          });
-        }
       }
       return true;
     } catch (err) {
+      if (stale()) return false;
       console.warn('Error loading more listings:', err);
       const norm = normalizeError(err, 'listing');
       setBrowseActionError(norm.message);

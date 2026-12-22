@@ -111,7 +111,7 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'This listing cannot be relisted after the 7-day sold retention period.' }, 409);
     }
 
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(actionToken));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${actionToken}:${statusAction}`));
     const hex = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
     const actionId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
     const applied = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/apply_listing_quick_reply`, {

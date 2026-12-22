@@ -129,7 +129,7 @@ export async function onRequestPost(context) {
         : Promise.resolve(null),
       isChatPushAllowed({ supabaseHost, serviceRoleKey, userId: recipientId, conversationId }),
       fetchWithTimeout(
-        `${supabaseHost}/rest/v1/profiles?select=full_name&id=eq.${authUser.id}&limit=1`,
+        `${supabaseHost}/rest/v1/profiles?select=full_name,is_suspended&id=eq.${authUser.id}&limit=1`,
         {
           method: 'GET',
           headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
@@ -195,6 +195,9 @@ export async function onRequestPost(context) {
     }
 
     const profRows = profileRes.ok ? await profileRes.json().catch(() => null) : null;
+    if (Array.isArray(profRows) && profRows[0]?.is_suspended === true) {
+      return jsonResponse({ ok: true, sent: 0, skipped: true, reason: 'Sender suspended' }, 200);
+    }
     const senderName =
       (Array.isArray(profRows) && profRows[0]?.full_name) ||
       authUser.user_metadata?.full_name ||

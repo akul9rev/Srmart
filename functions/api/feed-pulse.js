@@ -5,12 +5,7 @@
  * Provides an ultra-lightweight (~65 bytes) real-time state fingerprint:
  * { "v": "<latest_updated_at>", "c": <total_count>, "head": "<latest_listing_id>" }
  * 
- * Micro-cached at Cloudflare Edge for 3 seconds:
- * - 10,000 students poll the exact same URL (/api/feed-pulse) with ZERO unique parameters.
- * - Cloudflare Edge absorbs and coalesces 99.9% of campus traffic in edge memory.
- * - Supabase PostgREST receives only 1 query every 3 seconds (~5.1 MB egress / day total).
- * - Clients only trigger feed re-sync when the pulse changes, achieving near real-time (< 3s)
- *   discovery for unlimited concurrent users with virtually zero Supabase egress.
+ * Edge caching reduces origin requests when visitors share a cache location.
  */
 export async function onRequest(context) {
   const { request, env } = context;
@@ -47,7 +42,7 @@ export async function onRequest(context) {
   const supabaseHost = (env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co').replace(/\/+$/, '');
   const anonKey = env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJucWRveml1aHprd2Zla2tvZGxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzOTMzNzQsImV4cCI6MjEwNDk2OTM3NH0.097ZAG1k1-137aIKk50GQGx_xA-OidJLVpuMd3LdgLM';
 
-  const targetUrl = `${supabaseHost}/rest/v1/listings?select=id,updated_at&status=eq.available&order=updated_at.desc&limit=1`;
+  const targetUrl = `${supabaseHost}/rest/v1/listings?select=id,updated_at&status=eq.available&order=updated_at.desc,id.asc&limit=1`;
 
   try {
     const controller = new AbortController();

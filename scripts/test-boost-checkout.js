@@ -40,6 +40,7 @@ function fixture(t, overrides = {}) {
       case '/rest/v1/rpc/boost_refunds_ready': return json(true);
       case '/rest/v1/boost_orders':
         if (options.method === 'POST') {
+          if (overrides.conflict) return new Response(null, { status: 409 });
           state.stored = body;
           return new Response(null, { status: 201 });
         }
@@ -235,4 +236,12 @@ test('invalid payment proof and webhook signatures never activate a listing', as
   const event = await webhook(post('webhook', { event: 'payment.captured' }, { 'X-Razorpay-Signature': '0'.repeat(64) }));
   assert.equal(event.status, 400);
   assert.equal(state.calls.length, 0);
+});
+
+test('a concurrent checkout conflict never returns an unrecorded provider order', async t => {
+  const state = fixture(t, { conflict: true });
+  const response = await create(order());
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).order_id, undefined);
+  assert.equal(state.stored, undefined);
 });

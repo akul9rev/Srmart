@@ -379,6 +379,9 @@ export async function onRequest(context) {
         status: 'pending',
       }),
     });
+    if (orderInsertRes.status === 409) {
+      return respond({ error: 'Another checkout was started. Reopen the boost to check the existing order.' }, 409);
+    }
     if (!orderInsertRes.ok) {
       return respond({ error: 'Failed to record payment order' }, 502);
     }

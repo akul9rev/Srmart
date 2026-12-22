@@ -231,9 +231,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
       return;
     }
     if (isSupabaseConfigured && slug) {
-      const activeLive = getProductBySlug(slug);
-      const shouldBypass = Boolean(activeLive?.isEdited);
-      fetchListing(shouldBypass);
+      fetchListing(false);
     } else {
       setFetchAttempted(true);
     }
@@ -300,18 +298,28 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   };
 
 
-  // Tab visibility revalidation: re-sync latest status whenever tab becomes active (throttled with 2-min cooldown)
+  // Revalidate on return after five minutes. Ignore responses for a previous route.
   const lastVisibilityFetchRef = useRef(Date.now());
   useEffect(() => {
+    lastVisibilityFetchRef.current = Date.now();
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && slug && isSupabaseConfigured) {
+      if (document.visibilityState === 'visible' && slug && isSupabaseConfigured && navigator.onLine !== false) {
         const now = Date.now();
         if (now - lastVisibilityFetchRef.current < 300000) return;
+        const request = detailRequest.current;
         lastVisibilityFetchRef.current = now;
         listingService
-          .getListingBySlug(slug, true)
+          .getListingBySlug(slug, false)
           .then((fresh) => {
-            if (fresh && fresh.id) {
+            if (request !== detailRequest.current) return;
+            if (!fresh || fresh.status === 'deleted') {
+              setAsyncProduct(null);
+              setFetchAttempted(true);
+              removeUnavailableListing(slug, initialProduct?.id || fresh?.id);
+              return;
+            }
+            if (fresh.id) {
+              setFetchError(null);
               setAsyncProduct((prev) => (prev ? { ...prev, ...fresh } : fresh));
               if (typeof setProducts === 'function') {
                 setProducts((prev) =>
@@ -320,7 +328,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
               }
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (request === detailRequest.current) lastVisibilityFetchRef.current = 0;
+          });
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -341,6 +351,9 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           )
         );
         if (matchesThis) {
+          detailRequest.current += 1;
+          setFetching(false);
+          setFetchAttempted(true);
           setAsyncProduct(null);
           setFetchError('This listing has been removed by the seller or campus moderation.');
         }
@@ -503,14 +516,6 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     setReportModalOpen(false);
   });
 
-  const [detailClock, setDetailClock] = useState(() => Date.now());
-  useEffect(() => {
-    const isItemSold = product && (product.status === 'sold' || product.status === 'archived');
-    if (!isItemSold) return;
-    const t = setInterval(() => setDetailClock(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [product?.status, product?.sold_at]);
-
   const isPastGracePeriod = (p) => {
     if (!p) return false;
     const s = String(p.status || '').toLowerCase().trim();
@@ -560,6 +565,21 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   );
 
   const expiredSold = isPastGracePeriod(product);
+  // Only wake the page when its visible status can change.
+  const [detailClock, setDetailClock] = useState(() => Date.now());
+  const soldAt = Date.parse(product?.sold_at);
+  const deleteAt = Date.parse(product?.auto_delete_at);
+  const boostEnd = Date.parse(product?.boosted_until || product?.boostedUntil);
+  useEffect(() => {
+    const deadlines = isSold
+      ? [soldAt + 60001, soldAt + 7 * 86400000 + 1, deleteAt]
+      : [boostEnd];
+    const next = Math.min(...deadlines.filter(time => Number.isFinite(time) && time > detailClock));
+    if (!Number.isFinite(next)) return;
+    const update = () => setDetailClock(Date.now());
+    const timer = setTimeout(update, Math.min(2147483647, Math.max(1, next - Date.now())));
+    return () => clearTimeout(timer);
+  }, [isSold, soldAt, deleteAt, boostEnd, detailClock]);
 
   const findSimilarKeyword = useMemo(() => {
     const brand = String(product?.brand || product?.specifications?.brand || '').trim();
@@ -602,7 +622,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         }).catch(() => {});
       }
     }
-  }, [product?.id, isSold, isOwner]);
+  }, [product?.id, isSold, isOwner, soldAt, deleteAt, expiredSold, detailClock]);
 
   const incomingImages = useMemo(() => {
     if (expiredSold) {
@@ -2573,7 +2593,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                   isOwner={Boolean(currentUser?.id && String(relProd.seller_id || relProd.seller?.id) === String(currentUser.id))}
                   onToggleSave={toggleSaveProduct}
                   onOpenProfile={openUserProfileModal}
-                  priority={idx < 4}
+                  priority={false}
                   onNavigate={handleNav}
                 />
               ))}

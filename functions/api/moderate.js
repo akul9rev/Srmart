@@ -229,15 +229,34 @@ export async function onRequest(context) {
         (specCoverViews && typeof specCoverViews === 'object' && Object.keys(specCoverViews).length > 6)) {
       return respond({ error: 'Too many extra details or photos on this listing.' }, 422);
     }
-    const specPhotoUrls = [
+    const allowedPhotoHosts = new Set([
+      new URL(supabaseHost).hostname.toLowerCase(),
+      'srmart.pages.dev',
+      'www.srmart.pages.dev',
+    ]);
+    const specPhotoCandidates = [
       draft.specifications.coverImage,
       draft.specifications.cover_image,
       ...(specCoverViews && typeof specCoverViews === 'object' ? Object.values(specCoverViews) : []),
       ...(Array.isArray(specOrig) ? specOrig : []),
       ...(Array.isArray(specBundle) ? specBundle.map((b) => b?.image || b?.imageUrl || b?.image_url) : []),
-    ].filter((u) => typeof u === 'string' && u.startsWith(prefix));
-    if (!specPhotoUrls.every(isOwnedListingPhoto)) {
-      return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+    ].filter((u) => typeof u === 'string' && u.trim() && u !== '/images/placeholder.svg');
+    for (const candidate of specPhotoCandidates) {
+      let parsed;
+      try {
+        parsed = new URL(candidate, supabaseHost);
+      } catch {
+        return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+      }
+      if (allowedPhotoHosts.has(parsed.hostname.toLowerCase()) || parsed.pathname.includes('/storage/v1/')) {
+        if (parsed.pathname.includes('/render/image/')) {
+          return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+        }
+        const canonicalCandidate = `${supabaseHost}${parsed.pathname}`;
+        if (parsed.pathname.includes('/listing-images/') && !isOwnedListingPhoto(canonicalCandidate)) {
+          return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+        }
+      }
     }
     try {
       const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();

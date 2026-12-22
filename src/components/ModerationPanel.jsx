@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { notifyModeration } from '../services/moderationAlert';
+import { getOptimizedImageUrl } from '../utils/cdnUtils';
 
 const reasons = ['Spam or misleading information', 'Scam or fraud', 'Offensive content', 'Prohibited item', 'Duplicate listing', 'Other'];
 const button = 'min-h-9 px-3 rounded-xl border border-white/20 hover:bg-white/10 text-xs sm:text-sm font-medium transition-colors cursor-pointer disabled:opacity-50';
@@ -445,7 +446,7 @@ export default function ModerationPanel({ userId }) {
                         <img
                           className="size-12 object-cover rounded-lg shrink-0 bg-white/5"
                           alt=""
-                          src={group.cover_image_url}
+                          src={getOptimizedImageUrl(group.cover_image_url)}
                           loading="lazy"
                           referrerPolicy="no-referrer"
                         />
