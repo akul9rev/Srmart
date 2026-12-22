@@ -6056,6 +6056,11 @@ export function MarketplaceProvider({ children }) {
         chatService.forgetUnsentMessageIds(uniqueIds);
         if (targetMsg && convId) {
           setConversations((prev) => {
+            const existsInPrev = prev.some((c) => c && String(c.id) === String(convId));
+            if (!existsInPrev) {
+              chatService.setStoredConversations(currentUser?.id, previousConversationsSnapshot);
+              return previousConversationsSnapshot;
+            }
             const restored = prev.map((c) => {
               if (!c || String(c.id) !== String(convId)) return c;
               const msgs = Array.isArray(c.messages) ? c.messages : [];
@@ -6066,7 +6071,8 @@ export function MarketplaceProvider({ children }) {
               );
               const last = nextMsgs[nextMsgs.length - 1];
               const parsed = last ? chatService.parseMessageContent(last.text) : { text: '', imageUrl: null };
-              const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+              const imgUrl = last?.imageUrl || parsed.imageUrl;
+              const snippet = imgUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
               return { ...c, messages: nextMsgs, lastMessage: snippet };
             });
             chatService.setStoredConversations(currentUser?.id, restored);
@@ -6425,7 +6431,9 @@ export function MarketplaceProvider({ children }) {
             setProducts(merged);
             saveProductsToLocalStorage(merged);
             feedPulseRef.current = pulse;
-            updateFeedPulseBaseline(merged, typeof pulse.c === 'number' ? pulse.c : undefined);
+            if (!pulse.v || !pulse.head) {
+              updateFeedPulseBaseline(merged, typeof pulse.c === 'number' ? pulse.c : undefined);
+            }
             pendingEvents.forEach((detail) => {
               try {
                 window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail }));
@@ -6576,12 +6584,19 @@ export function MarketplaceProvider({ children }) {
     if (typeof fetch !== 'function') return;
     const uniqueKeys = Array.from(new Set((keys || []).filter(Boolean)));
     if (uniqueKeys.length === 0) return;
+    const headers = { 'Cache-Control': 'no-cache' };
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.access_token) {
+        headers.Authorization = `Bearer ${sessionData.session.access_token}`;
+      }
+    } catch { }
     await Promise.race([
       Promise.allSettled(
         uniqueKeys.map((key) =>
           fetch(`/api/listing/${encodeURIComponent(String(key).toLowerCase())}`, {
             method: 'HEAD',
-            headers: { 'Cache-Control': 'no-cache' },
+            headers,
           })
         )
       ),

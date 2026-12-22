@@ -728,10 +728,13 @@ export const listingService = {
           .order('id')
           .range(offset, offset + 499);
         if (error) throw error;
-        if (offset === 0 && typeof count === 'number') expectedTotal = count;
+        if (offset === 0 && typeof count === 'number') {
+          expectedTotal = count;
+          if (expectedTotal >= 2000) return null;
+        }
         if (data && Array.isArray(data)) {
           result.push(...data.map(row => String(row.id)));
-          if (data.length < 500) break;
+          if (data.length < 500 || (expectedTotal !== null && result.length >= expectedTotal)) break;
         } else {
           return null;
         }

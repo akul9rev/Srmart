@@ -251,11 +251,18 @@ export async function onRequest(context) {
         return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
       }
       if (allowedPhotoHosts.has(parsed.hostname.toLowerCase()) || parsed.pathname.includes('/storage/v1/')) {
-        if (parsed.pathname.includes('/render/image/')) {
+        let decodedCandidatePath = parsed.pathname;
+        try {
+          decodedCandidatePath = decodeURIComponent(parsed.pathname);
+        } catch {
           return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
         }
-        const canonicalCandidate = `${supabaseHost}${parsed.pathname}`;
-        if (parsed.pathname.includes('/listing-images/') && !isOwnedListingPhoto(canonicalCandidate)) {
+        const normalizedCandidatePath = decodedCandidatePath.replace(/\/{2,}/g, '/');
+        if (normalizedCandidatePath.includes('/render/image/') || normalizedCandidatePath.includes('/chat/')) {
+          return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
+        }
+        const canonicalCandidate = `${supabaseHost}${normalizedCandidatePath}`;
+        if (normalizedCandidatePath.includes('/listing-images/') && !isOwnedListingPhoto(canonicalCandidate)) {
           return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
         }
       }

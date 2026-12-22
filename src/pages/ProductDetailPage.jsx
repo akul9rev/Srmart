@@ -265,27 +265,34 @@ export default function ProductDetailPage({ slug, onNavigate }) {
           ...asyncProduct,
           ...(liveIsNewer
             ? {
-                title: liveProduct.title,
-                price: liveProduct.price,
-                description: liveProduct.description,
-                short_description: liveProduct.short_description,
-                condition: liveProduct.condition,
-                pickupLocation: liveProduct.pickupLocation,
-                pickup_location: liveProduct.pickup_location,
-                specifications: liveProduct.specifications,
-                negotiable: liveProduct.negotiable,
-                status: liveProduct.status,
+                ...(liveProduct.title !== undefined ? { title: liveProduct.title } : {}),
+                ...(liveProduct.price !== undefined ? { price: liveProduct.price } : {}),
+                ...(liveProduct.short_description !== undefined ? { short_description: liveProduct.short_description } : {}),
+                ...(liveProduct.condition !== undefined ? { condition: liveProduct.condition } : {}),
+                ...(liveProduct.pickupLocation !== undefined ? { pickupLocation: liveProduct.pickupLocation } : {}),
+                ...(liveProduct.pickup_location !== undefined ? { pickup_location: liveProduct.pickup_location } : {}),
+                ...(liveProduct.negotiable !== undefined ? { negotiable: liveProduct.negotiable } : {}),
+                ...(liveProduct.status !== undefined ? { status: liveProduct.status } : {}),
+                ...(liveProduct.description ? { description: liveProduct.description } : {}),
+                ...(liveProduct.specifications && Object.keys(liveProduct.specifications).length > 0
+                  ? { specifications: { ...(asyncProduct.specifications || {}), ...liveProduct.specifications } }
+                  : {}),
               }
             : {}),
-          ...((liveProduct?.isEdited || liveIsNewer) && liveProduct?.images && liveProduct.images.length > 0
+          ...((liveProduct?.isEdited || liveIsNewer) && Array.isArray(liveProduct?.images) && liveProduct.images.length > 1
             ? {
                 images: liveProduct.images,
                 image: liveProduct.image,
                 coverImage: liveProduct.coverImage,
                 cover_image_url: liveProduct.cover_image_url || liveProduct.coverImage,
               }
-            : {}),
-          status: liveIsNewer ? liveProduct.status : asyncProduct.status,
+            : (liveProduct?.isEdited && liveProduct?.coverImage
+                ? {
+                    coverImage: liveProduct.coverImage,
+                    cover_image_url: liveProduct.cover_image_url || liveProduct.coverImage,
+                  }
+                : {})),
+          status: liveIsNewer ? (liveProduct.status ?? asyncProduct.status) : asyncProduct.status,
           sold_at: liveProduct?.sold_at !== undefined ? liveProduct.sold_at : asyncProduct.sold_at,
           auto_delete_at: liveProduct?.auto_delete_at !== undefined ? liveProduct.auto_delete_at : asyncProduct.auto_delete_at,
           boost_tier: liveProduct?.boost_tier || asyncProduct.boost_tier || null,
