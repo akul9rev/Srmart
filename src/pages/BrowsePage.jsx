@@ -1026,18 +1026,39 @@ export default function BrowsePage({ onNavigate }) {
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
               </div>
-              <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO RESULTS FOUND</h3>
-              <p className="text-white/60 text-sm max-w-md mx-auto">
-                No items match your selected filters. Try a different search or category.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={handleClearSearch}
-                  className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
-                >
-                  Clear Search
-                </button>
-              </div>
+              {searchQuery ? (
+                <>
+                  <h3 className="font-unica text-3xl text-white uppercase tracking-wider">NO RESULTS FOUND</h3>
+                  <p className="text-white/60 text-sm max-w-md mx-auto">
+                    No items match your selected filters. Try a different search or category.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      onClick={handleClearSearch}
+                      className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
+                    >
+                      Clear Search
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-unica text-3xl text-white uppercase tracking-wider">
+                    {selectedCategory && selectedCategory !== 'All' ? `${selectedCategory} AT SRM` : 'CAMPUS MARKETPLACE IS LIVE'}
+                  </h3>
+                  <p className="text-white/60 text-sm max-w-md mx-auto">
+                    Buy and sell used cycles, Casio scientific calculators, lab coats, textbooks, drafters, and hostel essentials directly with SRMIST students in Kattankulathur &amp; Chennai. Fresh campus drops are coming soon — be the first to list an item.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      onClick={() => handleNav('/publish')}
+                      className="px-7 py-3 bg-[#70D100] text-black font-bold text-xs rounded-full uppercase tracking-wider hover:bg-[#70D100]/90 transition-all cursor-pointer shadow-lg"
+                    >
+                      List the First Item
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
