@@ -1,3 +1,4 @@
+import { anonHeaders } from '../../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Public Listings Feed Edge Cache Proxy
  * Intercepts /api/listings on Cloudflare Pages
@@ -147,11 +148,9 @@ export async function onRequest(context) {
   const targetUrl = `${supabaseHost}/rest/v1/listings?${params.toString()}`;
 
   try {
-    const originHeaders = {
-      apikey: anonKey,
-      Authorization: `Bearer ${anonKey}`,
+    const originHeaders = anonHeaders(anonKey, {
       'Content-Type': 'application/json',
-    };
+    });
     if (!isDelta && page === 1) {
       originHeaders.Prefer = 'count=exact';
     }

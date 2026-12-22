@@ -1,3 +1,4 @@
+import { anonHeaders } from '../../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Global Shared Marketplace Feed Pulse
  * Intercepts /api/feed-pulse on Cloudflare Pages
@@ -51,12 +52,10 @@ export async function onRequest(context) {
     try {
       originResponse = await fetch(targetUrl, {
         method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
+        headers: anonHeaders(anonKey, {
           'Content-Type': 'application/json',
           Prefer: 'count=exact',
-        },
+        }),
         signal: controller.signal,
       });
     } finally {

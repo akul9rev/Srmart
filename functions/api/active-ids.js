@@ -1,3 +1,4 @@
+import { anonHeaders } from '../../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Active Listings IDs Edge Cache Proxy
  * Intercepts /api/active-ids on Cloudflare Pages
@@ -46,12 +47,10 @@ export async function onRequest(context) {
       try {
         return await fetch(`${baseTargetUrl}&limit=1000&offset=${offset}`, {
           method: 'GET',
-          headers: {
+          headers: anonHeaders(anonKey, {
             ...(offset === 0 ? { Prefer: 'count=exact' } : {}),
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
             'Content-Type': 'application/json',
-          },
+          }),
           signal: controller.signal,
         });
       } finally {

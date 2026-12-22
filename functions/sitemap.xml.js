@@ -1,3 +1,4 @@
+import { anonHeaders } from '../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Dynamic XML Sitemap
  * Serves /sitemap.xml with core routes, all real category URLs, and up to 200
@@ -151,10 +152,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/listings?select=slug,updated_at&status=eq.available&slug=not.is.null&order=updated_at.desc&limit=200`,
       {
         method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-        },
+        headers: anonHeaders(anonKey),
         signal: controller.signal,
       }
     );

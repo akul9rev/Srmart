@@ -1,3 +1,4 @@
+import { anonHeaders } from '../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Middleware: Edge SEO Head Injection
  * Injects route-specific <title>, <meta description>, <link rel="canonical">,
@@ -235,10 +236,7 @@ async function resolveProductMeta(slug, env, context) {
       `${supabaseHost}/rest/v1/listings?select=title,price,category,condition,description,cover_image_url,status,sold_at,auto_delete_at,photos_purged:specifications->>photos_purged&slug=eq.${encodeURIComponent(cleanSlug)}&limit=1`,
       {
         method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-        },
+        headers: anonHeaders(anonKey),
         signal: controller.signal,
       }
     );

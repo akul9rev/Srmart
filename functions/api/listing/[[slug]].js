@@ -1,3 +1,4 @@
+import { anonHeaders } from '../../../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Single Listing Detail Edge Cache Proxy
  * Intercepts /api/listing/:slug on Cloudflare Pages
@@ -87,11 +88,9 @@ export async function onRequest(context) {
     try {
       originResponse = await fetch(targetUrl, {
         method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
+        headers: anonHeaders(anonKey, {
           'Content-Type': 'application/json',
-        },
+        }),
         signal: controller.signal,
       });
     } finally {
@@ -107,11 +106,9 @@ export async function onRequest(context) {
         try {
           originResponse = await fetch(`${supabaseHost}/rest/v1/listings?${params.toString()}`, {
             method: 'GET',
-            headers: {
-              apikey: anonKey,
-              Authorization: `Bearer ${anonKey}`,
+            headers: anonHeaders(anonKey, {
               'Content-Type': 'application/json',
-            },
+            }),
             signal: retryCtrl.signal,
           });
         } finally {
