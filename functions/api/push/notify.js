@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import {
   UUID_REGEX,
   deriveQuickActionSecret,
@@ -79,7 +80,7 @@ export async function onRequestPost(context) {
       `${supabaseHost}/rest/v1/conversations?select=id,listing_id,buyer_id,seller_id,listing:listings!listing_id(id,title,status)&id=eq.${conversationId}&limit=1`,
       {
         method: 'GET',
-        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        headers: serviceRoleHeaders(serviceRoleKey),
       }
     );
     if (!convRes.ok) {
@@ -114,7 +115,7 @@ export async function onRequestPost(context) {
             `${supabaseHost}/rest/v1/messages?select=id,sender_id,text,read,created_at&id=eq.${messageId}&conversation_id=eq.${conversationId}&limit=1`,
             {
               method: 'GET',
-              headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+              headers: serviceRoleHeaders(serviceRoleKey),
             }
           )
         : Promise.resolve(null),
@@ -123,7 +124,7 @@ export async function onRequestPost(context) {
             `${supabaseHost}/rest/v1/chat_meetups?select=id,item_title,agreed_price,meetup_time,pickup_point,status,updated_at,proposed_by&conversation_id=eq.${conversationId}&limit=1`,
             {
               method: 'GET',
-              headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+              headers: serviceRoleHeaders(serviceRoleKey),
             }
           )
         : Promise.resolve(null),
@@ -132,14 +133,14 @@ export async function onRequestPost(context) {
         `${supabaseHost}/rest/v1/profiles?select=full_name,is_suspended&id=eq.${authUser.id}&limit=1`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       ),
       fetchWithTimeout(
         `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${recipientId}&chat_enabled=eq.true&order=updated_at.desc&limit=10`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       ),
     ]);

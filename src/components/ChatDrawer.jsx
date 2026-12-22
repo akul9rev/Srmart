@@ -218,6 +218,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
   const lastDrawerTriggerRef = useRef(null);
   const wasDrawerOpenRef = useRef(false);
   const [activeMessages, setActiveMessages] = useState([]);
+  const [loadedConvId, setLoadedConvId] = useState(null);
   const [messagesLoadError, setMessagesLoadError] = useState('');
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [newMessagesDividerId, setNewMessagesDividerId] = useState(null);
@@ -268,12 +269,15 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     setInputText('');
     setShowAttachMenu(false);
     setSelectedFile(null);
+    setActiveMessages([]);
+    setLoadedConvId(null);
     setImagePreviewUrl((prevUrl) => {
       if (prevUrl) {
         try { URL.revokeObjectURL(prevUrl); } catch { }
       }
       return null;
     });
+    deletedMsgIdsRef.current = chatService.getUnsentMessageIds();
     lastKnownConvMapRef.current.clear();
     pendingFilesMapRef.current.clear();
   }, [currentUser?.id]);
@@ -1031,7 +1035,8 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
     !activeChatProduct &&
     currentConvId &&
     !String(currentConvId).startsWith('draft-') &&
-    activeMessages.length === 0
+    activeMessages.length === 0 &&
+    loadedConvId === String(currentConvId)
   );
 
   const isSellingCurrent = Boolean(
@@ -2049,6 +2054,7 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       if (isUuid && isSupabaseConfigured) {
         chatService.getMessages(currentConvId, currentUser.id, true).then((fetchedMsgs) => {
           if (isEffectCancelled || String(currentConvIdRef.current || '') !== effectConvId) return;
+          setLoadedConvId(String(currentConvId));
           setMessagesLoadError('');
           const freshUnsent = chatService.getUnsentMessageIds();
           freshUnsent.forEach((id) => deletedMsgIdsRef.current.add(id));
@@ -3657,7 +3663,18 @@ export default function ChatDrawer({ onNavigate, openMessagesBtnRef }) {
       console.warn('Failed to unsend message on backend:', err);
       uniqueIds.forEach((id) => deletedMsgIdsRef.current.delete(id));
       chatService.forgetUnsentMessageIds?.(uniqueIds);
+      if (unsendConvId) {
+        try {
+          sessionStorage.removeItem(`srmart_unsent_conv_${unsendConvId}`);
+          const unsentList = JSON.parse(sessionStorage.getItem('srmart_unsent_conv_ids') || '[]');
+          const nextList = Array.isArray(unsentList)
+            ? unsentList.filter((id) => String(id) !== String(unsendConvId))
+            : [];
+          sessionStorage.setItem('srmart_unsent_conv_ids', JSON.stringify(nextList));
+        } catch { }
+      }
       if (String(currentConvIdRef.current || '') === String(unsendConvId || '')) {
+        lastScrolledCountRef.current = activeMsgsSnapshot.length;
         if (targetMsg) {
           setActiveMessages((prev) => {
             const alreadyPresent = prev.some((m) => isSameMsg(m, targetMsg));

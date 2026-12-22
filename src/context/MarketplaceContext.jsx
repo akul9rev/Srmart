@@ -1468,7 +1468,7 @@ export function MarketplaceProvider({ children }) {
       sessionStorage.removeItem('srmart_active_chat_product');
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
         const k = sessionStorage.key(i);
-        if (k && (k.startsWith('srmart_conv_meta_') || k.startsWith('srmart_conv_messages_') || k.startsWith('srmart_msgs_'))) {
+        if (k && (k.startsWith('srmart_conv_meta_') || k.startsWith('srmart_conv_messages_') || k.startsWith('srmart_msgs_') || k.startsWith('srmart_convs_'))) {
           sessionStorage.removeItem(k);
         }
       }
@@ -5937,7 +5937,7 @@ export function MarketplaceProvider({ children }) {
           return sentMsg;
         }
 
-        return optimisticSentMsg;
+        return null;
       } catch (err) {
         console.error('[CHAT] addMessage: FAILED:', err);
         throw err;
@@ -6054,8 +6054,28 @@ export function MarketplaceProvider({ children }) {
       } catch (err) {
         console.warn('Error unsending message in Supabase:', err);
         chatService.forgetUnsentMessageIds(uniqueIds);
-        setConversations(previousConversationsSnapshot);
-        chatService.setStoredConversations(currentUser?.id, previousConversationsSnapshot);
+        if (targetMsg && convId) {
+          setConversations((prev) => {
+            const restored = prev.map((c) => {
+              if (!c || String(c.id) !== String(convId)) return c;
+              const msgs = Array.isArray(c.messages) ? c.messages : [];
+              const exists = msgs.some((m) => m && uniqueIds.includes(String(m.id)));
+              if (exists) return c;
+              const nextMsgs = [...msgs, targetMsg].sort(
+                (a, b) => new Date(a.createdAt || a.created_at || 0).getTime() - new Date(b.createdAt || b.created_at || 0).getTime()
+              );
+              const last = nextMsgs[nextMsgs.length - 1];
+              const parsed = last ? chatService.parseMessageContent(last.text) : { text: '', imageUrl: null };
+              const snippet = parsed.imageUrl ? (parsed.text ? `📷 Photo: ${parsed.text}` : '📷 Photo') : (parsed.text || '');
+              return { ...c, messages: nextMsgs, lastMessage: snippet };
+            });
+            chatService.setStoredConversations(currentUser?.id, restored);
+            return restored;
+          });
+        } else {
+          setConversations(previousConversationsSnapshot);
+          chatService.setStoredConversations(currentUser?.id, previousConversationsSnapshot);
+        }
         const norm = normalizeError(err, 'chat');
         showToast({ type: 'error', title: norm.title, message: norm.message });
         throw new Error(norm.message);
@@ -6350,12 +6370,12 @@ export function MarketplaceProvider({ children }) {
         (pulse.head && pulse.head !== currentLocal.head);
 
       if (hasChanged) {
-        feedPulseRef.current = pulse;
         const lastSyncIso = localStorage.getItem('srmart_last_sync_iso');
         if (lastSyncIso) {
           const delta = await listingService.getDeltaListings(lastSyncIso);
           if (delta === null) {
-            refreshListings(true, true).catch(() => {});
+            await refreshListings(true, true).catch(() => {});
+            feedPulseRef.current = pulse;
             return;
           }
           if (Array.isArray(delta) && delta.length > 0) {
@@ -6366,44 +6386,54 @@ export function MarketplaceProvider({ children }) {
               sessionStorage.setItem('srmart_listings_last_fetch', String(Date.now()));
             } catch (e) { }
 
-            setProducts((prev) => {
-              const map = new Map((prev || []).map((p) => [String(p.id), p]));
-              delta.forEach((d) => {
-                if (d && d.id) {
-                  if (d.status === 'available') {
-                    const existing = map.get(String(d.id)) || {};
-                    const mergedItem = { ...existing, ...d };
-                    map.set(String(d.id), mergedItem);
-                    try {
-                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail: { action: 'INSERT', listing: mergedItem } }));
-                    } catch (e) { }
+            const currentList = Array.isArray(productsRef.current) ? productsRef.current : [];
+            const map = new Map(currentList.map((p) => [String(p.id), p]));
+            const pendingEvents = [];
+            let availableDeltaCount = 0;
+
+            delta.forEach((d) => {
+              if (d && d.id) {
+                const prevItem = map.get(String(d.id));
+                if (d.status === 'available') {
+                  if (!prevItem || prevItem.status !== 'available') availableDeltaCount += 1;
+                  const mergedItem = { ...(prevItem || {}), ...d };
+                  map.set(String(d.id), mergedItem);
+                  pendingEvents.push({ action: 'INSERT', listing: mergedItem });
+                } else {
+                  if (prevItem && prevItem.status === 'available') availableDeltaCount -= 1;
+                  const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
+                  if (!isOwner) {
+                    map.delete(String(d.id));
                   } else {
-                    const isOwner = Boolean(currentUser?.id && String(d.seller_id) === String(currentUser.id));
-                    if (!isOwner) {
-                      map.delete(String(d.id));
-                    } else {
-                      const existing = map.get(String(d.id)) || {};
-                      map.set(String(d.id), { ...existing, ...d });
-                    }
-                    try {
-                      window.dispatchEvent(new CustomEvent('srmart_listing_sync', {
-                        detail: d.status === 'sold'
-                          ? { action: 'STATUS', listingId: d.id, status: 'sold', listing: d }
-                          : { action: 'DELETE', listingId: d.id },
-                      }));
-                    } catch (e) { }
+                    map.set(String(d.id), { ...(prevItem || {}), ...d });
                   }
+                  pendingEvents.push(
+                    d.status === 'sold'
+                      ? { action: 'STATUS', listingId: d.id, status: 'sold', listing: d }
+                      : { action: 'DELETE', listingId: d.id }
+                  );
                 }
-              });
-              const merged = Array.from(map.values());
-              updateFeedPulseBaseline(merged);
-              saveProductsToLocalStorage(merged);
-              return merged;
+              }
+            });
+
+            if (availableDeltaCount !== 0) {
+              updateTotalListingsCount((prevCount) => Math.max(0, prevCount + availableDeltaCount));
+            }
+            const merged = Array.from(map.values());
+            setProducts(merged);
+            saveProductsToLocalStorage(merged);
+            feedPulseRef.current = pulse;
+            updateFeedPulseBaseline(merged, typeof pulse.c === 'number' ? pulse.c : undefined);
+            pendingEvents.forEach((detail) => {
+              try {
+                window.dispatchEvent(new CustomEvent('srmart_listing_sync', { detail }));
+              } catch (e) { }
             });
             return;
           }
         }
-        refreshListings(true).catch(() => { });
+        await refreshListings(true, true).catch(() => { });
+        feedPulseRef.current = pulse;
       }
     } catch (e) {
       console.warn('checkFeedPulseAndSync error:', e);
@@ -6676,7 +6706,7 @@ export function MarketplaceProvider({ children }) {
           sold_at: newStatus === 'sold' ? now.toISOString() : null,
           auto_delete_at: newStatus === 'sold' ? autoDelete.toISOString() : null,
         });
-        evictEdgeListingCache([targetId, target?.slug]).catch(() => { });
+        await evictEdgeListingCache([targetId, target?.slug]).catch(() => { });
       } catch (err) {
         recentlyToggledSoldRef.current.delete(targetIdLower);
         if (targetSlugLower) recentlyToggledSoldRef.current.delete(targetSlugLower);
@@ -6876,7 +6906,7 @@ export function MarketplaceProvider({ children }) {
             broadcastMarketplaceEvent({ action: 'UPDATE', listing: savedListing });
             listingService.invalidateListingCache(savedListing.id);
             if (savedListing.slug) listingService.invalidateListingCache(savedListing.slug);
-            evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
+            await evictEdgeListingCache([savedListing.id, savedListing.slug]).catch(() => { });
             return savedListing;
           }
           // Rollback if service rejected (e.g. unauthenticated / unauthorized / not found)

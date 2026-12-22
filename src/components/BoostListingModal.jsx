@@ -278,6 +278,8 @@ export default function BoostListingModal({
     stuckTimerRef.current = setTimeout(() => setCanForceCancel(true), 20000);
 
     const sessionToken = ++activeSessionRef.current;
+    const checkoutListingId = listing?.id || null;
+    const checkoutUserId = user?.id || null;
     try {
       await startBoostCheckout({
         listing,
@@ -290,8 +292,13 @@ export default function BoostListingModal({
         },
         onSuccess: (payload, proof) => {
           const resolvedPlan = BOOST_PLANS[payload?.boostTier || selectedPlan.id] || selectedPlan;
+          const enrichedPayload = {
+            ...payload,
+            listingId: payload?.listingId || checkoutListingId,
+            checkoutUserId,
+          };
           if (!isMountedRef.current || activeSessionRef.current !== sessionToken) {
-            onBoostSuccess?.(payload, resolvedPlan);
+            onBoostSuccess?.(enrichedPayload, resolvedPlan);
             return;
           }
           clearTimer();
@@ -304,7 +311,7 @@ export default function BoostListingModal({
             paymentId: proof?.razorpay_payment_id || null,
           });
           setPhase('success');
-          onBoostSuccess?.(payload, resolvedPlan);
+          onBoostSuccess?.(enrichedPayload, resolvedPlan);
         },
         onDismiss: () => {
           if (!isMountedRef.current || activeSessionRef.current !== sessionToken) return;

@@ -292,7 +292,13 @@ self.addEventListener('fetch', (event) => {
     (url.hostname.includes('supabase.co') && (url.pathname.includes('/storage/v1/object/public/') || url.pathname.includes('/storage/v1/render/image/public/')))
   );
 
-  if (/\/listing-images\/[0-9a-f-]{36}\/chat\//i.test(url.pathname)) {
+  let decodedSwPath = url.pathname;
+  try {
+    decodedSwPath = decodeURIComponent(url.pathname);
+  } catch {
+    decodedSwPath = url.pathname;
+  }
+  if (/\/listing-images\/[0-9a-f-]{36}\/chat(?:\/|$)/i.test(decodedSwPath.replace(/\/{2,}/g, '/'))) {
     event.respondWith(new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } }));
     return;
   }

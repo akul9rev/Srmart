@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 const unavailable = 'Password recovery is temporarily unavailable. Please try again.';
 const cooldown = 'Please wait 60 seconds before requesting another recovery email.';
 const respond = (body, status) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -17,7 +18,7 @@ export async function onRequestPost({ request, env }) {
 
   const rpc = async (name, payload) => fetch(`${host}/rest/v1/rpc/${name}`, {
     method: 'POST',
-    headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
+    headers: serviceRoleHeaders(serviceKey, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(5000),
   });

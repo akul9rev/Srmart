@@ -54,11 +54,6 @@ export async function onRequest(context) {
     return new Response('Forbidden: Only public listing images may be proxied.', { status: 403 });
   }
 
-  // Chat attachments must go through the authenticated photo endpoint, even on cache hits.
-  if (/\/listing-images\/[0-9a-f-]{36}\/chat(?:\/|$)/i.test(decodedPath.replace(/\/{2,}/g, '/'))) {
-    return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  }
-
   // Derive target Supabase storage URL & canonicalize query string to prevent cache-busting egress drain
   const supabaseHost = env.VITE_SUPABASE_URL || 'https://rnqdoziuhzkwfekkodll.supabase.co';
   const cleanHost = supabaseHost.replace(/\/+$/, '');
@@ -119,12 +114,12 @@ export async function onRequest(context) {
 
     if (!originResponse.ok) {
       if (isRenderPath) {
-        originResponse.body?.cancel?.().catch(() => {});
+        originResponse.body?.cancel?.().catch(() => { });
         const fallback = `${url.origin}${normalizedPathname.replace('/render/image/public/', '/object/public/')}`;
         return new Response(null, { status: 302, headers: { Location: fallback, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
       }
       if (originResponse.status === 429 || originResponse.status >= 500) {
-        originResponse.body?.cancel?.().catch(() => {});
+        originResponse.body?.cancel?.().catch(() => { });
         return new Response('Storage temporarily unavailable', {
           status: 503,
           headers: {
@@ -137,14 +132,14 @@ export async function onRequest(context) {
       const errHeaders = new Headers(originResponse.headers);
       errHeaders.set('Access-Control-Allow-Origin', '*');
       if (originResponse.status === 404) {
-        errHeaders.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+        errHeaders.set('Cache-Control', 'public, max-age=15, s-maxage=30');
         const notFoundRes = new Response(originResponse.body, {
           status: 404,
           statusText: originResponse.statusText,
           headers: errHeaders,
         });
         if (request.method === 'GET') {
-          context.waitUntil(cache.put(cacheKey, notFoundRes.clone()).catch(() => {}));
+          context.waitUntil(cache.put(cacheKey, notFoundRes.clone()).catch(() => { }));
         }
         return notFoundRes;
       }
@@ -189,8 +184,7 @@ export async function onRequest(context) {
     return new Response(null, {
       status: 302,
       headers: {
-        Location: isRenderPath ? url.origin + normalizedPathname.replace('/render/image/public/', '/object/public/') : targetUrl,
-        'Cache-Control': 'no-store',
+        Location: targetUrl,
         'Access-Control-Allow-Origin': '*',
       },
     });

@@ -1,4 +1,5 @@
 
+import { serviceRoleHeaders } from '../../lib/supabaseHeaders.js';
 /**
  * Cloudflare Pages Function: Server-Side AI Listing Safety Gate
  * POST /api/moderate
@@ -195,8 +196,7 @@ export async function onRequest(context) {
   if (!draft && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(listingId)) {
     return respond({ error: 'A saved listing is required for review.' }, 400);
   }
-  const dbHeaders = { apikey: serviceRoleKey };
-  if (!serviceRoleKey.startsWith('sb_secret_')) dbHeaders.Authorization = 'Bearer ' + serviceRoleKey;
+  const dbHeaders = serviceRoleHeaders(serviceRoleKey);
   let listing;
   if (draft) {
     const urls = body.images;
@@ -207,7 +207,9 @@ export async function onRequest(context) {
       url.startsWith(ownerPrefix) &&
       !url.includes('..') &&
       !url.includes('?') &&
-      !url.includes('#');
+      !url.includes('#') &&
+      !url.includes('/chat/') &&
+      !/%2e|%25|%2f|%3f|%23/i.test(url);
     const coverOk =
       draft.cover_image_url == null ||
       draft.cover_image_url === '' ||
@@ -218,7 +220,7 @@ export async function onRequest(context) {
         !['slug','title','category','description','condition','pickup_location'].every(k => typeof draft[k] === 'string') ||
         !Number.isFinite(draft.price) || draft.price < 0 || typeof draft.negotiable !== 'boolean' ||
         !draft.specifications || typeof draft.specifications !== 'object' || Array.isArray(draft.specifications) ||
-        /data:|;base64,/i.test(JSON.stringify(draft.specifications))) {
+        /data:(?:image|text|application|video|audio)\/|;base64,/i.test(JSON.stringify(draft.specifications))) {
       return respond({ error: 'Check your listing details and photos before publishing.' }, 422);
     }
     const specBundle = draft.specifications.bundleItems;

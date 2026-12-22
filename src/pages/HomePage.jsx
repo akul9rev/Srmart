@@ -283,8 +283,11 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     const controller = new AbortController();
     let verifying = false;
     let lastCheckedAt = 0;
+    let trailingTimer = null;
     const verify = async () => {
       if (verifying || document.hidden || controller.signal.aborted) return;
+      clearTimeout(trailingTimer);
+      trailingTimer = null;
       verifying = true;
       lastCheckedAt = Date.now();
       try {
@@ -303,11 +306,25 @@ export default function HomePage({ onNavigate, scrollToSection }) {
     };
     verify();
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastCheckedAt >= 60000) verify();
+      if (document.visibilityState !== 'visible') {
+        clearTimeout(trailingTimer);
+        trailingTimer = null;
+        return;
+      }
+      const elapsed = Date.now() - lastCheckedAt;
+      if (elapsed >= 60000) {
+        verify();
+      } else if (!trailingTimer) {
+        trailingTimer = setTimeout(() => {
+          trailingTimer = null;
+          verify();
+        }, 60000 - elapsed);
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       controller.abort();
+      clearTimeout(trailingTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [visibilityKey]);

@@ -1,10 +1,11 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import { UUID_REGEX, dispatchPushToSubscriptions, fetchWithTimeout, getSupabaseConfig, jsonResponse } from '../../../lib/webpush.js';
 
 async function resetAlertFlag({ supabaseHost, serviceRoleKey, kind, listingId }) {
   try {
     await fetchWithTimeout(supabaseHost + '/rest/v1/rpc/reset_moderation_alert', {
       method: 'POST',
-      headers: { apikey: serviceRoleKey, Authorization: 'Bearer ' + serviceRoleKey, 'Content-Type': 'application/json' },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ p_kind: kind, p_listing: listingId }),
     });
   } catch {
@@ -44,17 +45,25 @@ export async function onRequestPost({ request, env }) {
     claimedEvent = await claim.json();
 
     // If a 10th report auto-removed the listing, notify the seller instead of alerting Soap.
+    // Verify the caller actually reported this listing before calling the service_role RPC.
     if (report && !claimedEvent) {
-      const autoClaim = await fetchWithTimeout(supabaseHost + '/rest/v1/rpc/claim_auto_removal_alert', {
-        method: 'POST',
-        headers: { apikey: serviceRoleKey, Authorization: 'Bearer ' + serviceRoleKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_listing: listingId }),
-      });
-      if (autoClaim.ok) {
-        const autoEvent = await autoClaim.json().catch(() => null);
-        if (autoEvent?.seller_id) {
-          effectiveKind = 'removal';
-          claimedEvent = autoEvent;
+      const reportCheck = await fetchWithTimeout(
+        supabaseHost + '/rest/v1/reports?listing_id=eq.' + encodeURIComponent(listingId) + '&select=id&limit=1',
+        { headers: { apikey: anonKey, Authorization: authorization } }
+      );
+      const reportRows = reportCheck.ok ? await reportCheck.json().catch(() => []) : [];
+      if (Array.isArray(reportRows) && reportRows.length > 0) {
+        const autoClaim = await fetchWithTimeout(supabaseHost + '/rest/v1/rpc/claim_auto_removal_alert', {
+          method: 'POST',
+          headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ p_listing: listingId }),
+        });
+        if (autoClaim.ok) {
+          const autoEvent = await autoClaim.json().catch(() => null);
+          if (autoEvent?.seller_id) {
+            effectiveKind = 'removal';
+            claimedEvent = autoEvent;
+          }
         }
       }
     }
@@ -74,7 +83,7 @@ export async function onRequestPost({ request, env }) {
       order: 'updated_at.desc', limit: '10',
     });
     const subscriptions = await fetchWithTimeout(supabaseHost + '/rest/v1/push_subscriptions?' + query, {
-      headers: { apikey: serviceRoleKey, Authorization: 'Bearer ' + serviceRoleKey },
+      headers: serviceRoleHeaders(serviceRoleKey),
     });
     if (!subscriptions.ok) {
       await resetAlertFlag({ supabaseHost, serviceRoleKey, kind: effectiveKind, listingId });

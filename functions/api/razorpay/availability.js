@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import { checkoutConfigured } from '../../../lib/boostEnvironment.js';
 /**
  * Cloudflare Pages Function: Check Boost Plan Slot Availability by Category
@@ -55,7 +56,7 @@ export async function onRequestGet(context) {
   try {
     const readiness = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_refunds_ready`, {
       method: 'POST',
-      headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: '{}',
     });
     if (!readiness.ok || await readiness.json().catch(() => false) !== true) return unavailable();
@@ -68,10 +69,7 @@ export async function onRequestGet(context) {
         `${supabaseHost}/rest/v1/listings?id=eq.${listingId}&select=id,category,status,boost_tier,boosted_until&limit=1`,
         {
           method: 'GET',
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       );
       if (!lRes.ok) return unavailable();

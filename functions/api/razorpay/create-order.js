@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import { checkoutConfigured } from '../../../lib/boostEnvironment.js';
 /**
  * Cloudflare Pages Function: Create Razorpay Order for Listing Boost
@@ -143,7 +144,7 @@ export async function onRequest(context) {
         `${supabaseHost}/rest/v1/profiles?id=eq.${authUser.id}&select=is_suspended&limit=1`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       );
       const profRows = profRes.ok ? await profRes.json().catch(() => null) : null;
@@ -160,10 +161,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/listings?select=id,seller_id,title,status,category,boost_tier,boosted_until&id=eq.${listingId}&limit=1`,
       {
         method: 'GET',
-        headers: {
-          apikey: serviceRoleKey || anonKey,
-          Authorization: `Bearer ${serviceRoleKey || token}`,
-        },
+        headers: serviceRoleKey ? serviceRoleHeaders(serviceRoleKey) : { apikey: anonKey, Authorization: `Bearer ${token}` },
       }
     );
     if (!listingRes.ok) {
@@ -192,7 +190,7 @@ export async function onRequest(context) {
     if (!serviceRoleKey) return respond({ error: 'Payment configuration incomplete.' }, 503);
     const ready = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/boost_refunds_ready`, {
       method: 'POST',
-      headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: '{}',
     });
     if (!ready.ok || await ready.json().catch(() => false) !== true) {
@@ -212,20 +210,14 @@ export async function onRequest(context) {
           `${supabaseHost}/rest/v1/listings?select=id&status=eq.available&category=eq.${encodeURIComponent(listing.category)}&boost_tier=eq.${plan.id}&boosted_until=gt.${encodeURIComponent(nowIso)}&id=neq.${listingId}&limit=${slotCap}`,
           {
             method: 'GET',
-            headers: {
-              apikey: serviceRoleKey,
-              Authorization: `Bearer ${serviceRoleKey}`,
-            },
+            headers: serviceRoleHeaders(serviceRoleKey),
           }
         ),
         fetchWithTimeout(
           `${supabaseHost}/rest/v1/boost_orders?select=listing_id,listings!inner(category)&status=eq.pending&plan_id=eq.${plan.id}&created_at=gt.${encodeURIComponent(pendingSinceIso)}&listing_id=neq.${listingId}&listings.category=eq.${encodeURIComponent(listing.category)}&limit=${slotCap}`,
           {
             method: 'GET',
-            headers: {
-              apikey: serviceRoleKey,
-              Authorization: `Bearer ${serviceRoleKey}`,
-            },
+            headers: serviceRoleHeaders(serviceRoleKey),
           }
         ),
       ]);
@@ -268,10 +260,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&listing_id=eq.${listingId}&plan_id=eq.${plan.id}&status=eq.pending&amount_paise=eq.${plan.amountPaise}&select=razorpay_order_id,amount_paise,currency,created_at&order=created_at.desc&limit=1`,
       {
         method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
+        headers: serviceRoleHeaders(serviceRoleKey),
       }
     );
     if (!reuseRes.ok) return respond({ error: 'Could not check existing checkout. Please try again.' }, 503);
@@ -311,10 +300,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/boost_orders?user_id=eq.${authUser.id}&created_at=gt.${encodeURIComponent(velocityCutoffIso)}&select=id&limit=10`,
       {
         method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
+        headers: serviceRoleHeaders(serviceRoleKey),
       }
     );
     const recentUserOrders = velocityRes.ok ? await velocityRes.json().catch(() => null) : null;
@@ -363,12 +349,7 @@ export async function onRequest(context) {
     // 4. Record pending order in Supabase
     const orderInsertRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/boost_orders`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
       body: JSON.stringify({
         user_id: authUser.id,
         listing_id: listingId,

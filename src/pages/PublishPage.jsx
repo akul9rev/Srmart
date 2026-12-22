@@ -2114,13 +2114,19 @@ function PublishForm({ onNavigate, registerNavGuard, marketplace, editId }) {
             handleNav(url);
           }}
           onBoostSuccess={(payload, plan) => {
+            if (payload?.checkoutUserId && String(payload.checkoutUserId) !== String(currentUser?.id || '')) return;
+            const targetId = payload?.listingId || null;
             const boostTier = payload?.boostTier || plan?.id;
             const boostedUntil = payload?.boostedUntil || null;
-            setPublishedItem((prev) =>
-              prev ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil } : prev
-            );
-            if (publishedItem?.id && typeof applyListingBoost === 'function') {
-              applyListingBoost(publishedItem.id, { boostTier, boostedUntil });
+            if (targetId) {
+              setPublishedItem((prev) =>
+                prev && String(prev.id) === String(targetId)
+                  ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil }
+                  : prev
+              );
+              if (typeof applyListingBoost === 'function') {
+                applyListingBoost(targetId, { boostTier, boostedUntil });
+              }
             }
           }}
         />

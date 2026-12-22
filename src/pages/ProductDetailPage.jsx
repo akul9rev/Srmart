@@ -252,12 +252,32 @@ export default function ProductDetailPage({ slug, onNavigate }) {
     )
   );
 
+  const liveIsNewer = Boolean(
+    matchesAsyncProduct &&
+    liveProduct?.updated_at &&
+    asyncProduct?.updated_at &&
+    Date.parse(liveProduct.updated_at) > Date.parse(asyncProduct.updated_at)
+  );
   const rawProduct = isNotFoundInDb
     ? null
     : matchesAsyncProduct
       ? {
           ...asyncProduct,
-          ...(liveProduct?.isEdited && liveProduct.images && liveProduct.images.length > 0
+          ...(liveIsNewer
+            ? {
+                title: liveProduct.title,
+                price: liveProduct.price,
+                description: liveProduct.description,
+                short_description: liveProduct.short_description,
+                condition: liveProduct.condition,
+                pickupLocation: liveProduct.pickupLocation,
+                pickup_location: liveProduct.pickup_location,
+                specifications: liveProduct.specifications,
+                negotiable: liveProduct.negotiable,
+                status: liveProduct.status,
+              }
+            : {}),
+          ...((liveProduct?.isEdited || liveIsNewer) && liveProduct?.images && liveProduct.images.length > 0
             ? {
                 images: liveProduct.images,
                 image: liveProduct.image,
@@ -265,7 +285,7 @@ export default function ProductDetailPage({ slug, onNavigate }) {
                 cover_image_url: liveProduct.cover_image_url || liveProduct.coverImage,
               }
             : {}),
-          status: asyncProduct.status,
+          status: liveIsNewer ? liveProduct.status : asyncProduct.status,
           sold_at: liveProduct?.sold_at !== undefined ? liveProduct.sold_at : asyncProduct.sold_at,
           auto_delete_at: liveProduct?.auto_delete_at !== undefined ? liveProduct.auto_delete_at : asyncProduct.auto_delete_at,
           boost_tier: liveProduct?.boost_tier || asyncProduct.boost_tier || null,
@@ -1544,15 +1564,19 @@ export default function ProductDetailPage({ slug, onNavigate }) {
         onClose={() => setBoostModalOpen(false)}
         onViewListing={() => setBoostModalOpen(false)}
         onBoostSuccess={(payload, plan) => {
+          if (payload?.checkoutUserId && String(payload.checkoutUserId) !== String(currentUser?.id || '')) return;
+          const targetId = payload?.listingId || null;
           const boostTier = payload?.boostTier || plan?.id;
           const boostedUntil = payload?.boostedUntil || null;
-          setAsyncProduct((prev) =>
-            prev
-              ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil, updated_at: new Date().toISOString() }
-              : prev
-          );
-          if (typeof applyListingBoost === 'function') {
-            applyListingBoost(product?.id, { boostTier, boostedUntil });
+          if (targetId) {
+            setAsyncProduct((prev) =>
+              prev && String(prev.id) === String(targetId)
+                ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil, updated_at: new Date().toISOString() }
+                : prev
+            );
+            if (typeof applyListingBoost === 'function') {
+              applyListingBoost(targetId, { boostTier, boostedUntil });
+            }
           }
           showToast(`${plan?.name || 'Boost'} activated for your listing!`);
         }}

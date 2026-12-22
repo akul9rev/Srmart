@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import { boostEnvironmentMatches } from '../../../lib/boostEnvironment.js';
 import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
 
@@ -188,10 +189,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${authUser.id}&select=id,listing_id,checkout_listing_id,plan_id,amount_paise,currency,status,razorpay_payment_id,paid_at&limit=1`,
       {
         method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
+        headers: serviceRoleHeaders(serviceRoleKey),
       }
     );
     if (!orderLookupRes.ok) {
@@ -285,11 +283,7 @@ export async function onRequest(context) {
     // 1b. Prefer atomic Postgres RPC (serializes concurrent verify + webhook with FOR UPDATE + boost_applied_at)
     const rpcRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/activate_listing_boost_atomically`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         p_order_id: orderId,
         p_payment_id: paymentId,

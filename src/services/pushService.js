@@ -217,6 +217,17 @@ export async function subscribeToPushNotifications(userId, { enableChat = false 
           const existing = await current.pushManager.getSubscription();
           if (existing && subscriptionUsesCurrentKey(existing, vapidKey) && !isExpiredSubscription(existing)) {
             sub = existing;
+          } else if (existing) {
+            const oldEndpoint = existing.endpoint;
+            if (!enableChat && oldEndpoint) {
+              enableChat = await getSavedChatPushPreference(userId, oldEndpoint).catch(() => false);
+            }
+            await existing.unsubscribe().catch(() => {});
+            if (isSupabaseConfigured && oldEndpoint) {
+              try {
+                await supabase.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', oldEndpoint);
+              } catch {}
+            }
           }
         } catch {
           // Proceed to retry subscribe() below.
@@ -305,7 +316,7 @@ export async function disableDeviceChatPush(userId) {
   if (!isSupabaseConfigured || !isUUID(String(userId))) return false;
   const endpoint = await getDevicePushEndpoint({ requireGranted: false });
   if (!endpoint) {
-    return getPushPermissionState() !== 'granted';
+    return true;
   }
   const { error } = await supabase.from('push_subscriptions')
     .update({ chat_enabled: false }).eq('user_id', userId).eq('endpoint', endpoint);

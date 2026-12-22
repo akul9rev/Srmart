@@ -2366,14 +2366,19 @@ export default function MySpacePage({ onNavigate, currentPath }) {
         onClose={() => setBoostModalItem(null)}
         onViewListing={(url) => handleNav(url)}
         onBoostSuccess={(payload, plan) => {
-          const targetId = boostModalItem?.id || payload?.listingId;
+          if (payload?.checkoutUserId && String(payload.checkoutUserId) !== String(currentUser?.id || '')) return;
+          const targetId = payload?.listingId || null;
           const boostTier = payload?.boostTier || plan?.id;
           const boostedUntil = payload?.boostedUntil || null;
-          setBoostModalItem((prev) =>
-            prev ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil } : prev
-          );
-          if (targetId && typeof applyListingBoost === 'function') {
-            applyListingBoost(targetId, { boostTier, boostedUntil });
+          if (targetId) {
+            setBoostModalItem((prev) =>
+              prev && String(prev.id) === String(targetId)
+                ? { ...prev, boost_tier: boostTier, boosted_until: boostedUntil }
+                : prev
+            );
+            if (typeof applyListingBoost === 'function') {
+              applyListingBoost(targetId, { boostTier, boostedUntil });
+            }
           }
           showToastNotice({
             type: 'success',

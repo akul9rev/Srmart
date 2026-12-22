@@ -476,9 +476,18 @@ export const chatService = {
   clearUserCache(userId) {
     if (typeof window === 'undefined') return;
     try {
+      this.invalidateConversationsCache?.(userId);
+      this.invalidateMessagesCache?.();
+      convsCache?.clear?.();
+      messagesCache?.clear?.();
+      inFlightConvsReq?.clear?.();
+      inFlightMessagesReq?.clear?.();
+      _fetchingSingleConvMap?.clear?.();
+      this.recentlyReadConvMap?.clear?.();
       if (userId) {
         localStorage.removeItem(`srmart_conversations_${userId}`);
         sessionStorage.removeItem(`srmart_cached_conversations_${userId}`);
+        sessionStorage.removeItem(`srmart_convs_${userId}`);
       }
       localStorage.removeItem('srmart_conversations');
       localStorage.removeItem('srmart_cached_conversations');
@@ -486,7 +495,11 @@ export const chatService = {
       localStorage.removeItem('srmart_synced_local_convs');
       localStorage.removeItem('srmart_synced_local_msgs');
       localStorage.removeItem('srmart_notifications');
-      this._sessionUnsentIds = new Set();
+      if (this._sessionUnsentIds) {
+        this._sessionUnsentIds.clear();
+      } else {
+        this._sessionUnsentIds = new Set();
+      }
     } catch (e) { }
   },
 
@@ -686,8 +699,11 @@ export const chatService = {
     return { text: cleanText, unsentIds };
   },
 
-  encodeConversationLastMessage(cleanSnippet) {
-    return cleanSnippet ? String(cleanSnippet).trim() : '';
+  encodeConversationLastMessage(cleanSnippet, unsentIds = null) {
+    const base = cleanSnippet ? String(cleanSnippet).trim() : '';
+    const ids = unsentIds ? Array.from(unsentIds).map(String).filter(Boolean).slice(-20) : [];
+    if (ids.length === 0) return base;
+    return `${base}<!--unsent:${ids.join(',')}-->`;
   },
 
   /**
@@ -1539,7 +1555,11 @@ export const chatService = {
             const alreadyOnServer = serverMsgs.some((s) => {
               if (String(s.id) === key) return true;
               const parsed = this.parseMessageContent(s.text);
-              return String(s.sender_id) === uid && (parsed.text === m.text || s.text === m.text);
+              if (String(s.sender_id) !== uid) return false;
+              if (!m.text && m.imageUrl) {
+                return Boolean(parsed.imageUrl) && !parsed.text && parsed.imageUrl === m.imageUrl;
+              }
+              return parsed.text === m.text && (parsed.imageUrl || null) === (m.imageUrl || null);
             });
 
             if (alreadyOnServer) {
@@ -1655,68 +1675,7 @@ export const chatService = {
         }
       } catch (e) { }
 
-      // Pre-verify conversation still exists (e.g. if empty conversation was deleted after only-message unsend)
-      // so we resolve/recreate BEFORE inserting and never trigger a 403/42501 RLS error.
-      if (isUuid) {
-        try {
-          const { data: preConvRow } = await supabase
-            .from('conversations')
-            .select('id')
-            .eq('id', conversationId)
-            .maybeSingle();
-
-          if (!preConvRow) {
-            const storedConvs = this.getStoredConversations(activeSenderId);
-            const cachedConv = storedConvs.find((c) => c && String(c.id) === String(conversationId));
-            let sessionMeta = null;
-            try {
-              if (typeof sessionStorage !== 'undefined') {
-                const rawMeta = sessionStorage.getItem(`srmart_conv_meta_${conversationId}`);
-                if (rawMeta) sessionMeta = JSON.parse(rawMeta);
-              }
-            } catch { }
-            const listingId =
-              convMeta?.productId ||
-              convMeta?.listingId ||
-              convMeta?.listing_id ||
-              cachedConv?.productId ||
-              cachedConv?.listing_id ||
-              sessionMeta?.productId ||
-              sessionMeta?.listing_id ||
-              null;
-            const sellerId =
-              convMeta?.sellerId ||
-              convMeta?.seller_id ||
-              cachedConv?.sellerId ||
-              cachedConv?.seller_id ||
-              sessionMeta?.sellerId ||
-              sessionMeta?.seller_id ||
-              null;
-            const buyerId =
-              convMeta?.buyerId ||
-              convMeta?.buyer_id ||
-              cachedConv?.buyerId ||
-              cachedConv?.buyer_id ||
-              sessionMeta?.buyerId ||
-              sessionMeta?.buyer_id ||
-              activeSenderId;
-
-            if (listingId && sellerId && buyerId && String(sellerId).toLowerCase() !== String(buyerId).toLowerCase()) {
-              const recreatedId = await this.createOrGetConversation(
-                { id: listingId, seller_id: sellerId, seller: { id: sellerId } },
-                buyerId
-              );
-              if (recreatedId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(recreatedId))) {
-                conversationId = recreatedId;
-              }
-            }
-          }
-        } catch (preErr) {
-          logger.warn('[CHAT] Pre-check conversation notice:', preErr);
-        }
-      }
-
-      // Insert message
+      // Insert message (reactive 42501/23503 handler below recreates deleted empty conversations without an extra SELECT round-trip)
       logger.debug('[CHAT] Sending message to conv:', conversationId, 'sender:', activeSenderId);
       const insertPayload = {
         conversation_id: conversationId,
@@ -1917,7 +1876,7 @@ export const chatService = {
         } catch (e) { }
       }
 
-      const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet);
+      const encodedLastMsg = this.encodeConversationLastMessage(lastMsgSnippet, existingUnsentIds);
       const nowIso = msgData.created_at || new Date().toISOString();
 
       // Broadcast instant real-time new message over WebSocket channel IMMEDIATELY with guaranteed recipientId and latest metadata

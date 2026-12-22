@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import { boostEnvironmentMatches } from '../../../lib/boostEnvironment.js';
 import { reconcileBoostRefund } from '../../../lib/boostRefund.js';
 
@@ -108,12 +109,10 @@ export async function onRequest(context) {
     try {
       const result = await fetchWithTimeout(`${host}/rest/v1/boost_payment_refunds?${filters}`, {
         method: 'PATCH',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
+        headers: serviceRoleHeaders(serviceRoleKey, {
           'Content-Type': 'application/json',
           Prefer: 'return=representation',
-        },
+        }),
         body: JSON.stringify({ state: 'failed', refund_id: refund.id, updated_at: new Date().toISOString() }),
       });
       const changed = result.ok ? await result.json().catch(() => null) : null;
@@ -150,11 +149,7 @@ export async function onRequest(context) {
       }
       const refundRes = await fetchWithTimeout(`${host}/rest/v1/rpc/refund_listing_boost_atomically`, {
         method: 'POST',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json',
-        },
+        headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ p_order_id: payment.order_id, p_payment_id: paymentId }),
       });
       const result = await refundRes.json().catch(() => null);
@@ -204,10 +199,7 @@ export async function onRequest(context) {
       `${supabaseHost}/rest/v1/boost_orders?razorpay_order_id=eq.${encodeURIComponent(orderId)}&select=id,user_id,listing_id,checkout_listing_id,plan_id,amount_paise,currency,status,paid_at&limit=1`,
       {
         method: 'GET',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
+        headers: serviceRoleHeaders(serviceRoleKey),
       }
     );
     if (!orderLookupRes.ok) {
@@ -231,11 +223,7 @@ export async function onRequest(context) {
     // The database commits the order and listing together.
     const rpcRes = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/activate_listing_boost_atomically`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         p_order_id: orderId,
         p_payment_id: paymentId || null,

@@ -225,10 +225,10 @@ export async function onRequest(context) {
     });
 
     // ⚡ Ultra-Efficient Real-Time Edge Caching Headers:
-    // - Delta Sync: 15s at Cloudflare Edge with 30s stale-while-revalidate
+    // - Delta Sync: 10s at Cloudflare Edge with 10s stale-while-revalidate (aligned with 15s bucket)
     // - Public Feed: 60s at Cloudflare Edge with 300s (5m) stale-while-revalidate
-    const edgeTtl = isDelta ? 30 : 60;
-    const swrTtl = isDelta ? 60 : 300;
+    const edgeTtl = isDelta ? 10 : 60;
+    const swrTtl = isDelta ? 10 : 300;
 
     const responseHeaders = new Headers({
       'Content-Type': 'application/json; charset=utf-8',

@@ -1,3 +1,4 @@
+import { serviceRoleHeaders } from '../../../lib/supabaseHeaders.js';
 import {
   UUID_REGEX,
   deriveQuickActionSecret,
@@ -59,19 +60,19 @@ export async function onRequestPost(context) {
         `${supabaseHost}/rest/v1/listings?select=id,seller_id,slug,title,status,sold_at,auto_delete_at,specifications&id=eq.${claims.lid}&limit=1`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       ),
       fetchWithTimeout(
         `${supabaseHost}/rest/v1/conversations?select=id,listing_id,seller_id,buyer_id&id=eq.${claims.cid}&limit=1`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       ),
       fetchWithTimeout(
         `${supabaseHost}/rest/v1/profiles?select=is_suspended&id=eq.${claims.sid}&limit=1`,
-        { headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` } }
+        { headers: serviceRoleHeaders(serviceRoleKey) }
       ),
     ]);
     const [seller] = sellerRes.ok ? await sellerRes.json().catch(() => []) : [];
@@ -111,12 +112,12 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'This listing cannot be relisted after the 7-day sold retention period.' }, 409);
     }
 
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${actionToken}:${statusAction}`));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${actionToken}:${actionType}`));
     const hex = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
     const actionId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
     const applied = await fetchWithTimeout(`${supabaseHost}/rest/v1/rpc/apply_listing_quick_reply`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+      headers: serviceRoleHeaders(serviceRoleKey, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         p_action_id: actionId, p_listing_id: claims.lid, p_conversation_id: claims.cid,
         p_seller_id: claims.sid, p_expected_status: currentStatus, p_next_status: cfg.listingStatus,
@@ -146,7 +147,7 @@ export async function onRequestPost(context) {
         `${supabaseHost}/rest/v1/push_subscriptions?select=id,endpoint,p256dh,auth&user_id=eq.${conv.buyer_id}&chat_enabled=eq.true&order=updated_at.desc&limit=10`,
         {
           method: 'GET',
-          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+          headers: serviceRoleHeaders(serviceRoleKey),
         }
       );
       const subs = subsRes.ok ? await subsRes.json().catch(() => []) : [];

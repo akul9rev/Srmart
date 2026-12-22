@@ -492,9 +492,12 @@ export const listingService = {
               const syncThroughMs = Date.parse(edgeJson.syncThrough);
               const sinceMs = Date.parse(sinceTimestamp);
               if (edgeJson.data.length < 100 && Number.isFinite(syncThroughMs) && Number.isFinite(sinceMs) && syncThroughMs >= sinceMs) {
-                const delta = edgeJson.data.filter(row => Date.parse(row.updated_at) > sinceMs)
-                  .map(row => listingService.transformListing(row));
-                return Object.assign(delta, { syncThrough: edgeJson.syncThrough });
+                const hasInvalidUpdatedAt = edgeJson.data.some((row) => !Number.isFinite(Date.parse(row?.updated_at)));
+                if (!hasInvalidUpdatedAt) {
+                  const delta = edgeJson.data.filter(row => Date.parse(row.updated_at) >= sinceMs)
+                    .map(row => listingService.transformListing(row));
+                  return Object.assign(delta, { syncThrough: edgeJson.syncThrough });
+                }
               }
             }
           }

@@ -45,9 +45,10 @@ export async function onRequest(context) {
     });
   }
 
-  // Only explicit no-cache header (used by authenticated/app evictions) bypasses Edge cache.
+  // Only authenticated explicit no-cache requests bypass Edge cache so anonymous bots cannot drain origin egress.
+  const hasBearerAuth = (request.headers.get('Authorization') || '').startsWith('Bearer ');
   const bypassCache =
-    (request.headers.get('Cache-Control') || '').toLowerCase().includes('no-cache');
+    hasBearerAuth && (request.headers.get('Cache-Control') || '').toLowerCase().includes('no-cache');
   const canonicalUrl = `${url.origin}/api/listing/${encodeURIComponent(cleanSlug.toLowerCase())}`;
   const cache = caches.default;
   const cacheKey = new Request(canonicalUrl, { method: 'GET' });
