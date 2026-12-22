@@ -719,22 +719,31 @@ export const listingService = {
       }
 
       const result = [];
+      let expectedTotal = null;
       for (let offset = 0; offset < 2000; offset += 500) {
-        const { data, error } = await supabase.from('listings').select('id')
-          .eq('status', 'available').order('id').range(offset, offset + 499);
+        const { data, count, error } = await supabase
+          .from('listings')
+          .select('id', offset === 0 ? { count: 'exact' } : undefined)
+          .eq('status', 'available')
+          .order('id')
+          .range(offset, offset + 499);
         if (error) throw error;
+        if (offset === 0 && typeof count === 'number') expectedTotal = count;
         if (data && Array.isArray(data)) {
           result.push(...data.map(row => String(row.id)));
           if (data.length < 500) break;
         } else {
-          break;
+          return null;
         }
       }
-      if (result.length >= 2000) return null;
-      activeIdsCache = result;
+      const uniqueIds = Array.from(new Set(result));
+      if (uniqueIds.length >= 2000 || uniqueIds.length !== result.length || (expectedTotal !== null && uniqueIds.length !== expectedTotal)) {
+        return null;
+      }
+      activeIdsCache = uniqueIds;
       activeIdsCacheTime = now;
-      setSessionCache('active_ids_v2', result);
-      return result;
+      setSessionCache('active_ids_v2', uniqueIds);
+      return uniqueIds;
     } catch (err) {
       console.warn('Active IDs sync error:', err);
       return null;

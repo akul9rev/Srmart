@@ -6416,7 +6416,9 @@ export function MarketplaceProvider({ children }) {
               }
             });
 
-            if (availableDeltaCount !== 0) {
+            if (typeof pulse.c === 'number' && Number.isFinite(pulse.c) && pulse.c >= 0) {
+              updateTotalListingsCount(pulse.c);
+            } else if (availableDeltaCount !== 0) {
               updateTotalListingsCount((prevCount) => Math.max(0, prevCount + availableDeltaCount));
             }
             const merged = Array.from(map.values());

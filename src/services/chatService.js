@@ -482,7 +482,7 @@ export const chatService = {
       messagesCache?.clear?.();
       inFlightConvsReq?.clear?.();
       inFlightMessagesReq?.clear?.();
-      _fetchingSingleConvMap?.clear?.();
+      this._fetchingSingleConvMap?.clear?.();
       this.recentlyReadConvMap?.clear?.();
       if (userId) {
         localStorage.removeItem(`srmart_conversations_${userId}`);
