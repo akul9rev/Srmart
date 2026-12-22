@@ -731,7 +731,11 @@ export default function ProductDetailPage({ slug, onNavigate }) {
   }, [product, slug, productImages, isSold]);
 
   useSEO({
-    title: product ? `${product.title} — SRM Mart | SRMART Campus Marketplace Chennai` : 'Listing Details — SRM Mart | SRMART',
+    title: product
+      ? (Number.isFinite(Number(product.price))
+          ? `${product.title} (₹${Number(product.price).toLocaleString('en-IN')}) | SRMART`
+          : `${product.title} | SRMART`)
+      : 'Listing Details | SRMART',
     description: product?.description ? product.description.slice(0, 155) : 'View student listing details on SRM Mart (SRMART), the campus marketplace for SRM students in Chennai & Kattankulathur.',
     canonicalPath: `/product/${slug}`,
     image: activeImage && !activeImage.includes('placeholder.svg') ? activeImage : undefined,

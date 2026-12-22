@@ -110,6 +110,15 @@ function truncateText(value, maxLen = 155) {
   return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
 }
 
+function escapeJsonLd(data) {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function resolveStaticMeta(url) {
   const rawPath = url.pathname || '/';
   const pathname = rawPath === '/' ? '/' : rawPath.replace(/\/+$/, '');
@@ -121,6 +130,7 @@ function resolveStaticMeta(url) {
     return {
       robots: 'noindex, nofollow',
       canonical: `${BASE_URL}${pathname}`,
+      stripHomeJsonLd: true,
     };
   }
 
@@ -128,11 +138,28 @@ function resolveStaticMeta(url) {
     const rawCat = url.searchParams.get('category')?.trim() || '';
     const category = VALID_CATEGORIES.has(rawCat) ? rawCat : '';
     if (category) {
+      const catUrl = `${BASE_URL}/browse?category=${encodeURIComponent(category)}`;
       return {
         title: `${category} for SRM Students | SRMART`,
         description: `Find verified second-hand ${category.toLowerCase()} on SRM Mart (SRMART). Buy and sell directly with SRM students across Kattankulathur, Ramapuram, and Vadapalani Chennai.`,
-        canonical: `${BASE_URL}/browse?category=${encodeURIComponent(category)}`,
+        canonical: catUrl,
         robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+        stripHomeJsonLd: true,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `${category} for SRM Students | SRMART`,
+          url: catUrl,
+          isPartOf: { '@type': 'WebSite', name: 'SRMART', url: `${BASE_URL}/` },
+          breadcrumb: {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'SRMART', item: `${BASE_URL}/` },
+              { '@type': 'ListItem', position: 2, name: 'Browse', item: `${BASE_URL}/browse` },
+              { '@type': 'ListItem', position: 3, name: category, item: catUrl },
+            ],
+          },
+        },
       };
     }
     return {
@@ -141,6 +168,21 @@ function resolveStaticMeta(url) {
         'Browse all student listings on SRM Mart (SRMART). Find used cycles, calculators, textbooks, lab coats, mattresses, and electronics from SRMIST students in Chennai & Kattankulathur.',
       canonical: `${BASE_URL}/browse`,
       robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+      stripHomeJsonLd: true,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Browse SRM Campus Listings | SRMART',
+        url: `${BASE_URL}/browse`,
+        isPartOf: { '@type': 'WebSite', name: 'SRMART', url: `${BASE_URL}/` },
+        breadcrumb: {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'SRMART', item: `${BASE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: 'Browse', item: `${BASE_URL}/browse` },
+          ],
+        },
+      },
     };
   }
 
@@ -150,6 +192,7 @@ function resolveStaticMeta(url) {
     return {
       ...staticMeta,
       robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+      stripHomeJsonLd: true,
     };
   }
 
@@ -158,6 +201,7 @@ function resolveStaticMeta(url) {
     description: 'This page could not be found on SRMART.',
     robots: 'noindex, nofollow',
     canonical: `${BASE_URL}${pathname}`,
+    stripHomeJsonLd: true,
   };
 }
 
@@ -214,9 +258,11 @@ async function resolveProductMeta(slug, env, context) {
         description: 'This listing is no longer available on SRMART campus marketplace.',
         robots: 'noindex, nofollow',
         canonical: `${BASE_URL}/product/${cleanSlug}`,
+        stripHomeJsonLd: true,
       };
     } else {
-      const priceText = Number.isFinite(Number(item.price)) ? `₹${Number(item.price).toLocaleString('en-IN')}` : '';
+      const numericPrice = Number(item.price);
+      const priceText = Number.isFinite(numericPrice) ? `₹${numericPrice.toLocaleString('en-IN')}` : '';
       const rawTitle = String(item.title || 'Campus Item').trim();
       const title = priceText ? `${rawTitle} (${priceText}) | SRMART` : `${rawTitle} | SRMART`;
       const descPrefix = [item.condition, item.category, priceText].filter(Boolean).join(' · ');
@@ -228,13 +274,34 @@ async function resolveProductMeta(slug, env, context) {
         typeof item.cover_image_url === 'string' && /^https:\/\//i.test(item.cover_image_url)
           ? item.cover_image_url
           : DEFAULT_IMAGE;
+      const productUrl = `${BASE_URL}/product/${cleanSlug}`;
 
       meta = {
         title,
         description,
-        canonical: `${BASE_URL}/product/${cleanSlug}`,
+        canonical: productUrl,
         image,
+        ogType: 'product',
         robots: 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1',
+        stripHomeJsonLd: true,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: rawTitle,
+          description,
+          image: [image],
+          ...(item.category ? { category: item.category } : {}),
+          offers: {
+            '@type': 'Offer',
+            url: productUrl,
+            priceCurrency: 'INR',
+            price: Number.isFinite(numericPrice) ? numericPrice : 0,
+            availability: item.status === 'sold' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+            itemCondition: String(item.condition || '').toLowerCase().includes('new')
+              ? 'https://schema.org/NewCondition'
+              : 'https://schema.org/UsedCondition',
+          },
+        },
       };
     }
 
@@ -337,6 +404,30 @@ function applySeoRewriter(response, meta) {
           el.setAttribute('content', meta.image);
         },
       });
+  }
+
+  if (meta.ogType) {
+    rewriter = rewriter.on('meta[property="og:type"]', {
+      element(el) {
+        el.setAttribute('content', meta.ogType);
+      },
+    });
+  }
+
+  if (meta.stripHomeJsonLd) {
+    rewriter = rewriter.on('script[type="application/ld+json"]', {
+      element(el) {
+        el.remove();
+      },
+    });
+  }
+
+  if (meta.jsonLd) {
+    rewriter = rewriter.on('head', {
+      element(el) {
+        el.append(`<script id="edge-route-jsonld" type="application/ld+json">${escapeJsonLd(meta.jsonLd)}</script>`, { html: true });
+      },
+    });
   }
 
   return rewriter.transform(response);

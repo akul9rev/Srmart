@@ -115,6 +115,7 @@ export function useSEO({
     setMetaTag('meta[name="twitter:image"]', 'content', image || DEFAULT_IMAGE);
 
     // 7. Dynamic Schema.org JSON-LD (e.g. Product / Offer)
+    document.getElementById('edge-route-jsonld')?.remove();
     if (structuredJson) {
       setJsonLd('dynamic-page-jsonld', JSON.parse(structuredJson));
     } else {

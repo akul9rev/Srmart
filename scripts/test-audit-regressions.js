@@ -36,6 +36,8 @@ test('unknown HTML routes arrive with noindex and supported aliases retain their
       handler.element({
         setInnerContent: value => { metadata[selector] = value; },
         setAttribute: (_, value) => { metadata[selector] = value; },
+        remove: () => { metadata[`removed:${selector}`] = true; },
+        append: value => { metadata[`appended:${selector}`] = value; },
       });
       return this;
     }
@@ -49,6 +51,7 @@ test('unknown HTML routes arrive with noindex and supported aliases retain their
   await visit('/missing-campus-page');
   assert.equal(metadata['meta[name="robots"]'], 'noindex, nofollow');
   assert.equal(metadata.title, 'Page not found | SRMART');
+  assert.equal(metadata['removed:script[type="application/ld+json"]'], true);
   await visit('/privacy.html');
   assert.match(metadata['meta[name="robots"]'], /^index, follow/);
   assert.equal(metadata['link[rel="canonical"]'], 'https://srmart.pages.dev/privacy');
