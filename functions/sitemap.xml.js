@@ -7,7 +7,7 @@ import { anonHeaders } from '../lib/supabaseHeaders.js';
  */
 
 const BASE_URL = 'https://srmart.pages.dev';
-const DEFAULT_LASTMOD = '2026-12-20';
+const DEFAULT_LASTMOD = '2026-12-23';
 
 const CATEGORIES = [
   'Flat Deals',

@@ -244,6 +244,9 @@ function AppShell({ currentPath, setCurrentPath, navigate, renderPage, isProduct
   useEffect(() => {
     if (isAppInitializing) return;
     if (typeof window === 'undefined' || navigator.onLine === false) return;
+    // Skip speculative background route/modal preloads for search crawlers so Googlebot
+    // spends its render budget on the active page instead of aborting chunks with "Other error".
+    if (/bot|googlebot|crawler|spider|robot|crawling|lighthouse/i.test(navigator.userAgent || '')) return;
     const connection = navigator.connection;
     if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return;
     const queue = ['chatDrawer', 'browse', 'product', ...(currentUser ? ['myspace', 'publish'] : ['auth'])];
