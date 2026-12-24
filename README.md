@@ -1,5 +1,7 @@
 # SRMART — Campus Student Marketplace
 
+> **Portfolio Notice:** This is a sanitized public mirror of the live production platform ([srmart.pages.dev](https://srmart.pages.dev/)) prepared for engineering & recruiter review. Personal metadata, internal business/strategy notes, and deployment credentials are excluded; active production deploys run from a private repository. See [`LICENSE`](./LICENSE) (All Rights Reserved).
+
 SRMART is a campus marketplace web app and Progressive Web App (PWA) built for SRM students to buy, sell, and chat safely within the campus community.
 
 ---
@@ -43,9 +45,7 @@ SRMART is a campus marketplace web app and Progressive Web App (PWA) built for S
 │   ├── services/     # Supabase API services (listings, chat, auth, saved, notifications)
 │   └── utils/        # Ranking, draft storage, image compression, error handling, CDN utils
 ├── supabase/         # Database schema, RLS policies, triggers, and SQL migrations
-├── docs/             # Subsystem documentation (CHAT_CHECKPOINT.md)
-├── AGENTS.md         # Engineering guidelines & egress optimization rules
-└── conservation.md   # Free-tier quota conservation architecture
+└── LICENSE           # All Rights Reserved (portfolio review only)
 ```
 
 ---
@@ -83,8 +83,6 @@ npm run dev
 
 ---
 
-## Documentation
+## License
 
-- [Engineering Guidelines (`AGENTS.md`)](./AGENTS.md)
-- [Quota Conservation Architecture (`conservation.md`)](./conservation.md)
-- [Chat Subsystem Checkpoint (`docs/CHAT_CHECKPOINT.md`)](./docs/CHAT_CHECKPOINT.md)
+All Rights Reserved — see [`LICENSE`](./LICENSE). Published for portfolio and recruiter review only.
